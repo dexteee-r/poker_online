@@ -248,8 +248,10 @@ export function compareHands(a: HandEvaluation, b: HandEvaluation): number {
 
 /**
  * Détermine le(s) gagnant(s) d'une main. Gère le split pot.
+ * `potOverride` : montant réel à distribuer (accumulé sur plusieurs rues) ;
+ * à défaut, calculé (de façon simplifiée) à partir des `currentBet` actuels.
  */
-export function determineWinners(players: Player[], communityCards: Card[]): HandResult {
+export function determineWinners(players: Player[], communityCards: Card[], potOverride?: number): HandResult {
   const activePlayers = players.filter(
     (p) => p.status === "active" || p.status === "all-in"
   );
@@ -269,9 +271,7 @@ export function determineWinners(players: Player[], communityCards: Card[]): Han
     (e) => compareHands(e.hand, bestHand) === 0
   );
 
-  // Calculate total pot from all players (including folded)
-  const totalPot = players.reduce((sum, p) => sum + p.currentBet, 0);
-  // Note: pot should be passed separately in real usage; here we use a simplified split
+  const totalPot = potOverride ?? players.reduce((sum, p) => sum + p.currentBet, 0);
   const amountPerWinner = Math.floor(totalPot / winnerEvals.length);
 
   const winners = winnerEvals.map((e) => ({

@@ -332,7 +332,7 @@ describe("determineWinners", () => {
   });
 
   it("ignore les joueurs foldés", () => {
-    const community: Card[] = [c("2", "clubs"), c("6", "diamonds"), c("8", "hearts"), c("J", "clubs"), c("3", "diamonds")];
+    const community: Card[] = [c("2", "clubs"), c("9", "diamonds"), c("8", "hearts"), c("J", "clubs"), c("3", "diamonds")];
     const players: Player[] = [
       makePlayer("1", [c("A"), c("K")], 1000, 100),
       makePlayer("2", [c("A", "hearts"), c("A", "diamonds")], 1000, 100, "folded"), // would win but folded
@@ -344,7 +344,7 @@ describe("determineWinners", () => {
   });
 
   it("inclut les joueurs all-in", () => {
-    const community: Card[] = [c("2", "clubs"), c("6", "diamonds"), c("8", "hearts"), c("J", "clubs"), c("3", "diamonds")];
+    const community: Card[] = [c("2", "clubs"), c("9", "diamonds"), c("8", "hearts"), c("J", "clubs"), c("3", "diamonds")];
     const players: Player[] = [
       makePlayer("1", [c("A"), c("K")], 0, 100, "all-in"),
       makePlayer("2", [c("4"), c("5", "hearts")], 1000, 100),

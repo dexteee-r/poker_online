@@ -74,6 +74,7 @@ export interface ServerGameState extends GameState {
 
 // Résultat d'une main pour le showdown
 export interface HandResult {
-  winners: { playerId: string; hand: HandEvaluation; amountWon: number }[];
+  // `hand` est absent quand tous les autres joueurs ont foldé (pas de révélation nécessaire)
+  winners: { playerId: string; hand?: HandEvaluation; amountWon: number }[];
   revealedHands: { playerId: string; cards: Card[]; hand: HandEvaluation }[];
 }
