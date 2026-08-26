@@ -1,13 +1,44 @@
 "use client";
 
+import { useState } from "react";
 import {
   Server, ShieldAlert, Terminal, KeyRound,
-  Activity, AlertOctagon, Cpu, ShieldCheck,
+  Activity, AlertOctagon, Cpu, ShieldCheck, Loader2, Copy, Check,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { MOCK_ADMIN_LOGS } from "@/lib/mock-data";
 
 export default function AdminConsolePage() {
+  const [inviteToken, setInviteToken] = useState("VIP-XXXX-XXXX");
+  const [generating, setGenerating] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleGenerateKey() {
+    setGenerating(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/invite", { method: "POST" });
+      const data = await res.json();
+      if (data.success) {
+        setInviteToken(data.data.token);
+      } else {
+        setError(data.error || "Erreur inconnue");
+      }
+    } catch (e) {
+      setError("Erreur serveur: " + (e instanceof Error ? e.message : "inconnue"));
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function handleCopy() {
+    if (inviteToken === "VIP-XXXX-XXXX") return;
+    await navigator.clipboard.writeText(inviteToken);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
   return (
     <div className="min-h-screen bg-[#050505] text-zinc-100 font-sans selection:bg-rose-500/30 relative overflow-x-hidden flex flex-col items-center pt-16 px-4 pb-12">
       {/* Background Danger Glow */}
@@ -37,12 +68,29 @@ export default function AdminConsolePage() {
               <p className="text-xs text-zinc-400 leading-relaxed mb-6">
                 G&eacute;n&eacute;rateur de jeton d&apos;acc&egrave;s cryptographique. Indispensable pour l&apos;onboarding s&eacute;curis&eacute; d&apos;un nouvel agent dans le r&eacute;seau.
               </p>
-              <div className="bg-zinc-950 border border-white/5 rounded-xl p-4 mb-4 text-center">
-                <span className="font-mono text-lg text-amber-500/80 select-all">VIP-X89K-M2P4</span>
+              <div
+                className="bg-zinc-950 border border-white/5 rounded-xl p-4 mb-4 text-center cursor-pointer hover:border-amber-500/30 transition-colors flex items-center justify-center gap-2"
+                onClick={handleCopy}
+              >
+                <span className="font-mono text-lg text-amber-500/80 select-all">{inviteToken}</span>
+                {inviteToken !== "VIP-XXXX-XXXX" && (
+                  copied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} className="text-zinc-600" />
+                )}
               </div>
+              {error && (
+                <p className="text-xs text-rose-400 text-center mt-2">{error}</p>
+              )}
             </div>
-            <button className="w-full py-3.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-500 rounded-xl text-xs font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 active:scale-95">
-              <Terminal size={14} /> Generate New Key
+            <button
+              onClick={handleGenerateKey}
+              disabled={generating}
+              className="w-full py-3.5 bg-amber-500/10 hover:bg-amber-500/20 disabled:opacity-50 border border-amber-500/30 text-amber-500 rounded-xl text-xs font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 active:scale-95"
+            >
+              {generating ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <><Terminal size={14} /> Generate New Key</>
+              )}
             </button>
           </GlassCard>
 
@@ -58,7 +106,7 @@ export default function AdminConsolePage() {
               </p>
               <div className="space-y-3 mb-6">
                 <input type="text" placeholder="Target Username / ID" className="w-full bg-zinc-950 border border-white/10 text-white text-xs rounded-lg px-4 py-3.5 focus:border-blue-500/50 outline-none font-mono transition-colors" />
-                <input type="number" placeholder="Amount (₮)" className="w-full bg-zinc-950 border border-white/10 text-white text-xs rounded-lg px-4 py-3.5 focus:border-blue-500/50 outline-none font-mono transition-colors" />
+                <input type="number" placeholder="Amount (&#x20AE;)" className="w-full bg-zinc-950 border border-white/10 text-white text-xs rounded-lg px-4 py-3.5 focus:border-blue-500/50 outline-none font-mono transition-colors" />
               </div>
             </div>
             <div className="flex gap-3">

@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   User, Shield, Activity, Wallet, KeyRound,
   History, LogOut, Smartphone, Monitor, AlertTriangle,
-  TrendingUp, Crosshair, Zap, Fingerprint,
+  TrendingUp, Crosshair, Zap, Fingerprint, Loader2,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { NavPill } from "@/components/ui/NavPill";
 import { StatBar } from "@/components/ui/StatBar";
 import { MOCK_USER } from "@/lib/mock-data";
+import type { AuthUser } from "@/lib/types/api";
 
-function OverviewGrid() {
+function OverviewGrid({ user }: { user: AuthUser }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
       {/* Identity */}
@@ -22,19 +24,19 @@ function OverviewGrid() {
             <User size={28} className="text-zinc-300 relative z-10" />
           </div>
           <div className="px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-[9px] font-mono text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
-            <Shield size={10} /> {MOCK_USER.clearance}
+            <Shield size={10} /> {user.role === "admin" ? "Admin - Root Access" : "Level 1 - Player"}
           </div>
         </div>
 
         <div className="mt-8">
-          <h2 className="text-3xl font-black tracking-tighter uppercase text-white mb-2">{MOCK_USER.username}</h2>
-          <div className="text-xs font-mono text-zinc-500">Operative since {MOCK_USER.memberSince}</div>
+          <h2 className="text-3xl font-black tracking-tighter uppercase text-white mb-2">{user.name}</h2>
+          <div className="text-xs font-mono text-zinc-500">{user.email}</div>
         </div>
 
         <div className="mt-6 pt-6 border-t border-white/5 flex justify-between items-center">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Invite Token</span>
-          <span className="text-xs font-mono text-zinc-400 bg-zinc-950 px-3 py-1.5 rounded-lg border border-white/5 blur-[2px] hover:blur-none transition-all cursor-pointer" title="Hover to reveal">
-            {MOCK_USER.inviteToken}
+          <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Role</span>
+          <span className="text-xs font-mono text-zinc-400 bg-zinc-950 px-3 py-1.5 rounded-lg border border-white/5 uppercase">
+            {user.role}
           </span>
         </div>
       </GlassCard>
@@ -47,11 +49,11 @@ function OverviewGrid() {
           <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Network Ledger</span>
         </div>
         <div className="text-6xl md:text-8xl font-mono text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-500 tracking-tighter drop-shadow-2xl mb-4">
-          {"\u20AE"} {MOCK_USER.networkChips.toLocaleString()}
+          {"\u20AE"} {user.chips.toLocaleString()}
         </div>
         <div className="flex gap-4">
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-950/80 rounded-lg border border-white/5 text-xs font-mono text-zinc-400">
-            <TrendingUp size={14} className="text-emerald-500" /> + 4,200 (Last 7 Days)
+            <TrendingUp size={14} className="text-emerald-500" /> + 0 (Last 7 Days)
           </div>
         </div>
       </GlassCard>
@@ -125,7 +127,37 @@ function OverviewGrid() {
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState("overview");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          setUser(data.data);
+        } else {
+          router.push("/login");
+        }
+      })
+      .catch(() => router.push("/login"))
+      .finally(() => setLoading(false));
+  }, [router]);
+
+  const handleLogout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/");
+  }, [router]);
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen bg-[#050505] flex items-center justify-center">
+        <Loader2 size={32} className="text-emerald-500 animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#050505] text-zinc-100 font-sans selection:bg-emerald-500/30 relative overflow-hidden flex flex-col items-center">
@@ -140,7 +172,7 @@ export default function ProfilePage() {
             <NavPill icon={History} label="History" active={activeTab === "history"} onClick={() => setActiveTab("history")} />
             <NavPill icon={Wallet} label="Ledger" active={activeTab === "ledger"} onClick={() => setActiveTab("ledger")} />
           </div>
-          <button className="flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold uppercase tracking-widest text-rose-500 hover:bg-rose-500/10 transition-colors">
+          <button onClick={handleLogout} className="flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold uppercase tracking-widest text-rose-500 hover:bg-rose-500/10 transition-colors">
             <LogOut size={16} />
             <span className="hidden md:block">Disconnect</span>
           </button>
@@ -148,7 +180,7 @@ export default function ProfilePage() {
       </nav>
 
       <main className="relative z-10 w-full max-w-[1200px] pt-32 pb-16 px-6">
-        {activeTab === "overview" && <OverviewGrid />}
+        {activeTab === "overview" && <OverviewGrid user={user} />}
 
         {(activeTab === "ledger" || activeTab === "history") && (
           <div className="w-full h-[600px] bg-zinc-900/40 backdrop-blur-2xl border border-white/5 rounded-3xl flex flex-col items-center justify-center text-zinc-500">

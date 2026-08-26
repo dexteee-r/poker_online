@@ -1,18 +1,59 @@
 "use client";
 
 import { useState } from "react";
-import { Lock, Mail, KeyRound, ArrowRight, AlertTriangle, Fingerprint, Ticket, Shield } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Lock, Mail, KeyRound, ArrowRight, AlertTriangle, Fingerprint, Ticket, Shield, Loader2 } from "lucide-react";
 import { GlassInput } from "@/components/ui/GlassInput";
 import { SecurityBadge } from "@/components/ui/SecurityBadge";
 
 export default function AuthPage() {
+  const router = useRouter();
   const [isLogin, setIsLogin] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  // Form state
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [inviteToken, setInviteToken] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // TODO: Remplacer par useAuth hook + API route
-    const action = isLogin ? "Connexion" : "Vérification du Token d'accès...";
-    alert(`[Sécurité Frontend] Tentative de ${action}.`);
+    setError("");
+    setLoading(true);
+
+    try {
+      if (isLogin) {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          setError(data.error);
+          return;
+        }
+        router.push("/profile");
+      } else {
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, confirmPassword, inviteToken }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          setError(data.error);
+          return;
+        }
+        router.push("/profile");
+      }
+    } catch {
+      setError("Erreur de connexion au serveur.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -43,27 +84,35 @@ export default function AuthPage() {
           {/* Toggle */}
           <div className="flex bg-zinc-950/50 rounded-xl p-1 mb-8 border border-white/5">
             <button
-              onClick={() => setIsLogin(true)}
+              onClick={() => { setIsLogin(true); setError(""); }}
               className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-widest rounded-lg transition-all ${isLogin ? "bg-zinc-800 text-white shadow-md border border-white/10" : "text-zinc-500 hover:text-zinc-300"}`}
             >
               Sign In
             </button>
             <button
-              onClick={() => setIsLogin(false)}
+              onClick={() => { setIsLogin(false); setError(""); }}
               className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-widest rounded-lg transition-all ${!isLogin ? "bg-zinc-800 text-white shadow-md border border-white/10" : "text-zinc-500 hover:text-zinc-300"}`}
             >
               Join Beta
             </button>
           </div>
 
+          {/* Error message */}
+          {error && (
+            <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center gap-2">
+              <AlertTriangle size={14} className="text-rose-500 flex-shrink-0" />
+              <p className="text-xs text-rose-400">{error}</p>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="flex flex-col">
-            <GlassInput icon={Mail} type="email" name="email" placeholder="Email Address" required />
-            <GlassInput icon={Lock} type="password" name="password" placeholder="Master Password" required />
+            <GlassInput icon={Mail} type="email" name="email" placeholder="Email Address" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <GlassInput icon={Lock} type="password" name="password" placeholder="Master Password" required value={password} onChange={(e) => setPassword(e.target.value)} />
 
             {/* Signup-only fields */}
             {!isLogin && (
               <div>
-                <GlassInput icon={KeyRound} type="password" name="confirmPassword" placeholder="Confirm Password" required />
+                <GlassInput icon={KeyRound} type="password" name="confirmPassword" placeholder="Confirm Password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
 
                 <div className="my-6 border-t border-white/5 pt-6">
                   <div className="flex items-center gap-2 text-emerald-400 mb-4">
@@ -78,8 +127,10 @@ export default function AuthPage() {
                     <input
                       type="text"
                       name="inviteToken"
-                      placeholder="Enter your 16-char Invite Token"
+                      placeholder="VIP-XXXX-XXXX"
                       required
+                      value={inviteToken}
+                      onChange={(e) => setInviteToken(e.target.value)}
                       className="w-full bg-emerald-950/20 border border-emerald-500/20 text-emerald-300 text-sm font-mono rounded-xl pl-12 pr-4 py-3.5 focus:outline-none focus:border-emerald-500 focus:bg-emerald-950/40 transition-all placeholder-emerald-900 shadow-inner tracking-widest uppercase"
                     />
                   </div>
@@ -107,9 +158,12 @@ export default function AuthPage() {
 
             <button
               type="submit"
-              className="w-full mt-2 py-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(16,185,129,0.15)] hover:shadow-[0_0_30px_rgba(16,185,129,0.3)] flex items-center justify-center gap-2 group border border-emerald-400/30"
+              disabled={loading}
+              className="w-full mt-2 py-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(16,185,129,0.15)] hover:shadow-[0_0_30px_rgba(16,185,129,0.3)] flex items-center justify-center gap-2 group border border-emerald-400/30"
             >
-              {isLogin ? (
+              {loading ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : isLogin ? (
                 <>Authenticate <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" /></>
               ) : (
                 <>Validate Token <Shield size={16} className="group-hover:scale-110 transition-transform" /></>

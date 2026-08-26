@@ -7,8 +7,24 @@ export interface ApiResponse<T = unknown> {
 }
 
 export interface LoginRequest {
-  username: string;
+  email: string;
   password: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  confirmPassword: string;
+  inviteToken: string;
+  name?: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  chips: number;
 }
 
 export interface LoginResponse {

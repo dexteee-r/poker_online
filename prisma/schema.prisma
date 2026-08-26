@@ -1,0 +1,26 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("player") // "player" | "admin"
+  chips        Int      @default(10000)
+  createdAt    DateTime @default(now())
+}
+
+model InviteToken {
+  id        String    @id @default(cuid())
+  token     String    @unique // format "VIP-XXXX-XXXX"
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
