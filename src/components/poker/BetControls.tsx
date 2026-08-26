@@ -42,8 +42,8 @@ export function BetControls({
           <span>Fold</span>
         </ActionButton>
         <ActionButton variant="neutral" onClick={onCall}>
-          <span>Call</span>
-          <span className="text-[10px] text-blue-300/70 font-mono">${callAmount}</span>
+          <span>{callAmount > 0 ? "Call" : "Check"}</span>
+          {callAmount > 0 && <span className="text-[10px] text-blue-300/70 font-mono">${callAmount}</span>}
         </ActionButton>
       </div>
 

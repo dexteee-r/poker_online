@@ -1,15 +1,85 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { LogOut, Activity, ShieldAlert } from "lucide-react";
 import { PlayingCard } from "@/components/poker/PlayingCard";
 import { PlayerSeat } from "@/components/poker/PlayerSeat";
-import { HistoryItem } from "@/components/poker/HistoryItem";
 import { BetControls } from "@/components/poker/BetControls";
-import { MOCK_GAME_STATE } from "@/lib/mock-data";
+import { usePokerGame } from "@/hooks/usePokerGame";
+import type { Card, Suit } from "@/lib/types/game";
+
+const SUIT_SYMBOLS: Record<Suit, string> = {
+  hearts: "♥",
+  diamonds: "♦",
+  clubs: "♣",
+  spades: "♠",
+};
+
+function toDisplayCard(card: Card) {
+  return { suit: SUIT_SYMBOLS[card.suit], rank: card.rank };
+}
+
+const OPPONENT_POSITIONS = ["top-left", "top-right", "left"] as const;
 
 export default function GameTablePage() {
-  const [betSize, setBetSize] = useState(1225);
+  const { tableId } = useParams<{ tableId: string }>();
+  const router = useRouter();
+  const { gameState, isConnected, handResult, error, fold, check, call, raise } = usePokerGame(tableId);
+
+  const [userId, setUserId] = useState<string | null>(null);
+  const [betSize, setBetSize] = useState(0);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((body) => {
+        if (body.success) setUserId(body.data.id);
+        else router.push("/login");
+      })
+      .catch(() => router.push("/login"));
+  }, [router]);
+
+  // Réinitialise le slider de mise à chaque nouveau tour de mise (ajustement pendant
+  // le rendu plutôt qu'un effet, pour éviter un rendu en cascade — cf. doc React).
+  const betResetKey = gameState ? `${gameState.phase}:${gameState.minimumRaise}` : null;
+  const [lastBetResetKey, setLastBetResetKey] = useState<string | null>(null);
+  if (gameState && betResetKey !== lastBetResetKey) {
+    setLastBetResetKey(betResetKey);
+    setBetSize(gameState.minimumRaise);
+  }
+
+  function handleLeave() {
+    router.push("/");
+  }
+
+  if (!isConnected || !gameState || !userId) {
+    return (
+      <main className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center font-sans">
+        <p className="text-zinc-500 uppercase tracking-widest text-sm animate-pulse">
+          {error ? error : "Connexion à la table..."}
+        </p>
+      </main>
+    );
+  }
+
+  const heroIndex = gameState.players.findIndex((p) => p.id === userId);
+  const hero = heroIndex >= 0 ? gameState.players[heroIndex] : null;
+  const opponents = gameState.players.filter((p) => p.id !== userId);
+  const isBettingPhase = gameState.phase !== "waiting" && gameState.phase !== "showdown";
+  const isMyTurn = isBettingPhase && gameState.currentPlayerIndex === heroIndex;
+
+  const highestBet = Math.max(
+    0,
+    ...gameState.players.filter((p) => p.status === "active" || p.status === "all-in").map((p) => p.currentBet)
+  );
+  const callAmount = hero ? Math.max(0, highestBet - hero.currentBet) : 0;
+  const livePot = gameState.pot + gameState.players.reduce((sum, p) => sum + p.currentBet, 0);
+
+  const winnerNames =
+    handResult?.winners
+      .map((w) => gameState.players.find((p) => p.id === w.playerId)?.name ?? "?")
+      .join(", ") ?? "";
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100 p-2 md:p-6 flex flex-col gap-4 md:gap-6 font-sans selection:bg-emerald-500/30 overflow-hidden relative">
@@ -23,12 +93,15 @@ export default function GameTablePage() {
             The High Roller
           </h1>
           <div className="flex gap-4 text-[10px] md:text-xs font-mono text-zinc-500 uppercase tracking-widest bg-zinc-900/50 px-3 py-1.5 rounded-full border border-white/5">
-            <span>Blinds: {MOCK_GAME_STATE.blinds}</span>
+            <span>Blinds: {gameState.smallBlind}/{gameState.bigBlind}</span>
             <span className="hidden md:inline">|</span>
-            <span>Pot: <span className="text-emerald-400">${MOCK_GAME_STATE.pot.toFixed(2)}</span></span>
+            <span>Pot: <span className="text-emerald-400">${livePot.toLocaleString()}</span></span>
           </div>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 hover:border-rose-900/50 transition-all">
+        <button
+          onClick={handleLeave}
+          className="flex items-center gap-2 px-4 py-2 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 hover:border-rose-900/50 transition-all"
+        >
           <LogOut size={14} />
           <span className="hidden md:inline">Leave</span>
         </button>
@@ -38,18 +111,44 @@ export default function GameTablePage() {
       <div className="relative flex-1 max-w-[1400px] mx-auto w-full flex flex-col lg:grid lg:grid-cols-12 gap-6 z-10 h-full">
         {/* The Table */}
         <div className="col-span-12 lg:col-span-9 relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[400px] flex-1 backdrop-blur-sm">
+          {gameState.phase === "waiting" && (
+            <p className="text-zinc-500 uppercase tracking-widest text-sm">En attente d&apos;un deuxième joueur...</p>
+          )}
+
+          {gameState.phase === "showdown" && handResult && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-zinc-900/90 border border-emerald-500/30 rounded-2xl px-6 py-3 text-center z-30">
+              <p className="text-emerald-400 font-bold uppercase tracking-wider text-sm">{winnerNames} remporte ${handResult.winners[0]?.amountWon}</p>
+            </div>
+          )}
+
           {/* Community Cards */}
           <div className="flex gap-2 md:gap-4 z-10 -mt-8">
-            <PlayingCard suit={"\u2665"} rank="A" delay={0} />
-            <PlayingCard suit={"\u2660"} rank="K" delay={150} />
-            <PlayingCard suit={"\u2666"} rank="7" delay={300} />
+            {gameState.communityCards.map((card, i) => (
+              <PlayingCard key={i} {...toDisplayCard(card)} delay={i * 150} />
+            ))}
           </div>
 
           {/* Players */}
-          <PlayerSeat position="bottom" isUser stack={MOCK_GAME_STATE.heroStack} name="You (Viper)" active cards={MOCK_GAME_STATE.heroCards} />
-          <PlayerSeat position="top-left" stack={4200} name="Julian_01" />
-          <PlayerSeat position="top-right" stack={8900} name="Elena_P" />
-          <PlayerSeat position="left" stack={1500} name="Micky_M" />
+          {hero && (
+            <PlayerSeat
+              position="bottom"
+              isUser
+              stack={hero.chips}
+              name={`You (${hero.name})`}
+              active={isMyTurn}
+              cards={hero.hand.length > 0 ? hero.hand.map(toDisplayCard) : undefined}
+            />
+          )}
+          {opponents.slice(0, OPPONENT_POSITIONS.length).map((p, i) => (
+            <PlayerSeat
+              key={p.id}
+              position={OPPONENT_POSITIONS[i]}
+              stack={p.chips}
+              name={p.name}
+              active={gameState.currentPlayerIndex === gameState.players.findIndex((pl) => pl.id === p.id)}
+              cards={p.hand.length > 0 ? p.hand.map(toDisplayCard) : undefined}
+            />
+          ))}
         </div>
 
         {/* History Sidebar */}
@@ -58,10 +157,8 @@ export default function GameTablePage() {
             <Activity size={14} className="text-emerald-500" />
             Live Activity
           </div>
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
-            {MOCK_GAME_STATE.history.map((item) => (
-              <HistoryItem key={item.id} player={item.player} action={item.action} amount={item.amount} />
-            ))}
+          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar text-xs text-zinc-600 italic">
+            Historique bientôt disponible.
           </div>
 
           <div className="mt-auto pt-4 border-t border-white/5 flex items-start gap-2 text-[10px] text-zinc-500">
@@ -71,17 +168,27 @@ export default function GameTablePage() {
         </aside>
       </div>
 
+      {error && (
+        <p className="max-w-[1400px] mx-auto w-full text-center text-rose-400 text-xs uppercase tracking-wider z-20">
+          {error}
+        </p>
+      )}
+
       {/* Action Bar */}
-      <BetControls
-        betSize={betSize}
-        onBetSizeChange={setBetSize}
-        pot={MOCK_GAME_STATE.pot}
-        heroStack={MOCK_GAME_STATE.heroStack}
-        callAmount={MOCK_GAME_STATE.callAmount}
-        onFold={() => console.log("Fold")}
-        onCall={() => console.log("Call")}
-        onRaise={(amount) => console.log("Raise to", amount)}
-      />
+      {hero && isBettingPhase && (
+        <div className={isMyTurn ? "" : "opacity-40 pointer-events-none"}>
+          <BetControls
+            betSize={betSize}
+            onBetSizeChange={setBetSize}
+            pot={livePot}
+            heroStack={hero.chips}
+            callAmount={callAmount}
+            onFold={fold}
+            onCall={() => (callAmount > 0 ? call() : check())}
+            onRaise={raise}
+          />
+        </div>
+      )}
     </main>
   );
 }

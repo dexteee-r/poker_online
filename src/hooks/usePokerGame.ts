@@ -1,18 +1,45 @@
 "use client";
 
-import { useState } from "react";
-import type { GameState, PlayerAction } from "@/lib/types/game";
+import { useEffect, useRef, useState } from "react";
+import { io, type Socket } from "socket.io-client";
+import { SOCKET_EVENTS } from "@/lib/socket/events";
+import type { GameState, HandResult, PlayerAction } from "@/lib/types/game";
 
 /**
- * Hook principal — pont entre l'UI et le serveur.
- * Pour l'instant : état local uniquement.
- * Plus tard : connexion WebSocket (Socket.io).
+ * Hook principal — pont entre l'UI et le serveur (WebSocket).
+ * Rejoint automatiquement `tableId` à la connexion, quitte proprement au démontage.
  */
-export function usePokerGame() {
+export function usePokerGame(tableId: string) {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const [handResult, setHandResult] = useState<HandResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const socketRef = useRef<Socket | null>(null);
 
-  // Actions du joueur (seront envoyées au serveur via WebSocket)
+  useEffect(() => {
+    const socket = io({ withCredentials: true });
+    socketRef.current = socket;
+
+    socket.on("connect", () => {
+      setIsConnected(true);
+      socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId });
+    });
+    socket.on("disconnect", () => setIsConnected(false));
+
+    socket.on(SOCKET_EVENTS.GAME_STATE_UPDATE, (state: GameState) => setGameState(state));
+    socket.on(SOCKET_EVENTS.HAND_RESULT, (result: HandResult) => setHandResult(result));
+    socket.on(SOCKET_EVENTS.ERROR, ({ message }: { message: string }) => setError(message));
+
+    return () => {
+      socket.emit(SOCKET_EVENTS.LEAVE_TABLE);
+      socket.disconnect();
+    };
+  }, [tableId]);
+
+  function sendAction(action: PlayerAction) {
+    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ACTION, action);
+  }
+
   function fold() {
     sendAction({ type: "fold" });
   }
@@ -33,14 +60,11 @@ export function usePokerGame() {
     sendAction({ type: "all-in" });
   }
 
-  // TODO: Envoyer via Socket.io au lieu de console.log
-  function sendAction(action: PlayerAction) {
-    console.log("Action envoyée:", action);
-  }
-
   return {
     gameState,
     isConnected,
+    handResult,
+    error,
     fold,
     check,
     call,
