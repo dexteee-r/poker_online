@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   User, Shield, Activity, Wallet, KeyRound,
   History, LogOut, Smartphone, Monitor, AlertTriangle,
-  TrendingUp, Crosshair, Zap, Fingerprint, Loader2,
+  TrendingUp, Crosshair, Zap, Fingerprint, Loader2, PlayCircle,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { NavPill } from "@/components/ui/NavPill";
@@ -168,6 +168,7 @@ export default function ProfilePage() {
       <nav className="fixed top-6 z-50 w-full max-w-2xl px-4">
         <div className="bg-zinc-900/60 backdrop-blur-2xl border border-white/10 rounded-full p-2 flex justify-between shadow-[0_20px_40px_rgba(0,0,0,0.5)]">
           <div className="flex gap-1">
+            <NavPill icon={PlayCircle} label="Play" active={false} onClick={() => router.push("/lobby")} />
             <NavPill icon={Activity} label="Command" active={activeTab === "overview"} onClick={() => setActiveTab("overview")} />
             <NavPill icon={History} label="History" active={activeTab === "history"} onClick={() => setActiveTab("history")} />
             <NavPill icon={Wallet} label="Ledger" active={activeTab === "ledger"} onClick={() => setActiveTab("ledger")} />

@@ -7,6 +7,7 @@ import {
   addPlayerToTable,
   applyPlayerAction,
   getOrCreateTable,
+  listTables,
   removePlayer,
   startNextHand,
   validatePlayerAction,
@@ -191,6 +192,11 @@ export function registerSocketHandlers(io: Server): void {
       if (nextState.phase === "showdown") {
         scheduleNextHand(io, tableId);
       }
+    });
+
+    // LOBBY-1 : instantané des tables ouvertes (pas de flux live, le client redemande au besoin).
+    socket.on(SOCKET_EVENTS.LIST_TABLES, () => {
+      socket.emit(SOCKET_EVENTS.TABLES_UPDATE, listTables());
     });
 
     socket.on(SOCKET_EVENTS.LEAVE_TABLE, () => {

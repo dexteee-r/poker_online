@@ -78,3 +78,10 @@ export interface HandResult {
   winners: { playerId: string; hand?: HandEvaluation; amountWon: number }[];
   revealedHands: { playerId: string; cards: Card[]; hand: HandEvaluation }[];
 }
+
+// Résumé d'une table pour le Lobby (pas l'état complet de la partie)
+export interface TableSummary {
+  id: string;
+  playerCount: number;
+  phase: GamePhase;
+}

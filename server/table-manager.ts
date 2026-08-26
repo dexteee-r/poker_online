@@ -1,4 +1,4 @@
-import type { HandResult, Player, ServerGameState } from "../src/lib/types/game";
+import type { HandResult, Player, ServerGameState, TableSummary } from "../src/lib/types/game";
 import { getNextDealerIndex } from "../src/lib/poker/table";
 import {
   advancePhase,
@@ -50,6 +50,17 @@ export function getOrCreateTable(tableId: string): ServerGameState {
 
 function setTable(tableId: string, state: ServerGameState): void {
   tables.set(tableId, state);
+}
+
+/**
+ * LOBBY-1 : instantané des tables ouvertes, pour la liste affichée dans le Lobby.
+ */
+export function listTables(): TableSummary[] {
+  return Array.from(tables.entries()).map(([id, state]) => ({
+    id,
+    playerCount: state.players.filter((p) => p.status !== "eliminated").length,
+    phase: state.phase,
+  }));
 }
 
 function eligibleCount(state: ServerGameState): number {

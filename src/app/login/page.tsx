@@ -35,7 +35,7 @@ export default function AuthPage() {
           setError(data.error);
           return;
         }
-        router.push("/profile");
+        router.push("/lobby");
       } else {
         const res = await fetch("/api/auth/register", {
           method: "POST",
@@ -47,7 +47,7 @@ export default function AuthPage() {
           setError(data.error);
           return;
         }
-        router.push("/profile");
+        router.push("/lobby");
       }
     } catch {
       setError("Erreur de connexion au serveur.");
