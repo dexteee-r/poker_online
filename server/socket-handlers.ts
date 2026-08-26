@@ -1,10 +1,23 @@
 import type { Server, Socket } from "socket.io";
 import { verifyToken } from "../src/lib/auth/jwt";
+import { getHighestBet } from "../src/lib/poker/game-state";
 import { SOCKET_EVENTS } from "../src/lib/socket/events";
 import type { GameState, PlayerAction, ServerGameState } from "../src/lib/types/game";
-import { addPlayerToTable, applyPlayerAction, removePlayer, startNextHand, validatePlayerAction } from "./table-manager";
+import {
+  addPlayerToTable,
+  applyPlayerAction,
+  getOrCreateTable,
+  removePlayer,
+  startNextHand,
+  validatePlayerAction,
+} from "./table-manager";
 
 const NEXT_HAND_DELAY_MS = 4000;
+// ENGINE-8 : délai avant fold/check automatique si le joueur dont c'est le tour n'agit pas.
+const TURN_TIME_LIMIT_MS = 30000;
+
+// Un seul timer de tour actif par table à la fois (le plus récent annule le précédent).
+const turnTimers = new Map<string, NodeJS.Timeout>();
 
 function parseCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
@@ -42,6 +55,7 @@ async function broadcastTableState(io: Server, tableId: string, state: ServerGam
   for (const s of sockets) {
     s.emit(SOCKET_EVENTS.GAME_STATE_UPDATE, toClientState(state, s.data.userId as string));
   }
+  scheduleTurnTimer(io, tableId, state);
 }
 
 function scheduleNextHand(io: Server, tableId: string): void {
@@ -49,6 +63,58 @@ function scheduleNextHand(io: Server, tableId: string): void {
     const next = startNextHand(tableId);
     if (next) void broadcastTableState(io, tableId, next);
   }, NEXT_HAND_DELAY_MS);
+}
+
+function clearTurnTimer(tableId: string): void {
+  const existing = turnTimers.get(tableId);
+  if (existing) {
+    clearTimeout(existing);
+    turnTimers.delete(tableId);
+  }
+}
+
+/**
+ * (Ré)arme le timer de tour pour l'état donné. Annule tout timer précédent pour cette
+ * table — appelé après chaque broadcast, donc toujours en phase avec le dernier état connu.
+ */
+function scheduleTurnTimer(io: Server, tableId: string, state: ServerGameState): void {
+  clearTurnTimer(tableId);
+
+  const isBettingPhase = state.phase !== "waiting" && state.phase !== "showdown";
+  const player = state.players[state.currentPlayerIndex];
+  if (!isBettingPhase || !player) return;
+
+  const expectedPlayerId = player.id;
+  const timer = setTimeout(() => {
+    turnTimers.delete(tableId);
+    void handleTurnTimeout(io, tableId, expectedPlayerId);
+  }, TURN_TIME_LIMIT_MS);
+  turnTimers.set(tableId, timer);
+}
+
+/**
+ * Fold automatique s'il y a une mise à suivre, check sinon — pour ne pas défavoriser
+ * un joueur qui aurait simplement pu checker gratuitement.
+ */
+async function handleTurnTimeout(io: Server, tableId: string, expectedPlayerId: string): Promise<void> {
+  const state = getOrCreateTable(tableId);
+  if (state.phase === "waiting" || state.phase === "showdown") return;
+
+  const actingPlayer = state.players[state.currentPlayerIndex];
+  if (!actingPlayer || actingPlayer.id !== expectedPlayerId) return; // état déjà passé à autre chose
+
+  const toCall = getHighestBet(state.players) - actingPlayer.currentBet;
+  const action: PlayerAction = toCall > 0 ? { type: "fold" } : { type: "check" };
+
+  const { state: nextState, handResult } = applyPlayerAction(tableId, actingPlayer.id, action);
+  await broadcastTableState(io, tableId, nextState);
+
+  if (handResult) {
+    io.to(`table:${tableId}`).emit(SOCKET_EVENTS.HAND_RESULT, handResult);
+  }
+  if (nextState.phase === "showdown") {
+    scheduleNextHand(io, tableId);
+  }
 }
 
 async function handleLeave(io: Server, socket: Socket): Promise<void> {

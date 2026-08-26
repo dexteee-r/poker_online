@@ -25,7 +25,7 @@ export function getNextToAct(players: Player[], fromIndex: number): number {
   throw new Error("No active players to act");
 }
 
-function getHighestBet(players: Player[]): number {
+export function getHighestBet(players: Player[]): number {
   return Math.max(0, ...players.filter(isInHand).map((p) => p.currentBet));
 }
 
