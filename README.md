@@ -42,11 +42,12 @@ Tests : `npm test`. La CI GitHub les relance à chaque push (`.github/workflows/
          proxy_http_version 1.1;
          proxy_set_header Upgrade $http_upgrade;
          proxy_set_header Connection "upgrade";
-         proxy_set_header Host $host;
+         proxy_set_header Host $http_host;
          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
      }
      ```
 
+   - transmettre l'en-tête `Host` d'origine (Caddy le fait seul), sinon toutes les connexions sont refusées ;
    - ne pas exposer le port 3000 directement sur Internet.
 
 4. **Un seul processus.** Les tables vivent en mémoire : pas de mode cluster. Au redémarrage, les parties en cours sont annulées et les mises remboursées.

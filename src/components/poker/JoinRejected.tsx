@@ -15,6 +15,12 @@ const CONTENT: Record<JoinRejection, { title: string; text: string; href: string
     href: "/lobby",
     action: "Retour au Lobby",
   },
+  invalid_name: {
+    title: "Nom de table invalide",
+    text: "Un nom de table contient au plus 40 lettres, chiffres ou tirets. Passe par le Lobby pour en créer une.",
+    href: "/lobby",
+    action: "Retour au Lobby",
+  },
   insufficient_chips: {
     title: "Solde insuffisant",
     text: "La partie a démarré sans toi : ton solde ne couvre pas la mise.",

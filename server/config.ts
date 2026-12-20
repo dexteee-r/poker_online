@@ -21,3 +21,9 @@ export const TURN_TIME_LIMIT_MS = durationFromEnv("TURN_TIME_LIMIT_MS", 30_000);
 
 /** ENGINE-9 : temps laissé à un joueur déconnecté pour revenir avant de quitter la partie. */
 export const RECONNECT_GRACE_MS = durationFromEnv("RECONNECT_GRACE_MS", 60_000);
+
+/** Onglets ouverts en même temps par un joueur. Au-delà, la connexion est coupée. */
+export const MAX_SOCKETS_PER_PLAYER = 10;
+
+/** Taille maximale d'un message WebSocket : une action de jeu fait moins de 100 octets. */
+export const MAX_SOCKET_MESSAGE_BYTES = 10_000;

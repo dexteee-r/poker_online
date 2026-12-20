@@ -6,6 +6,7 @@ export interface JwtPayload {
   email: string;
   name: string;
   role: string;
+  pwd: string; // empreinte du mot de passe, voir authenticate.ts
 }
 
 export async function signToken(payload: JwtPayload): Promise<string> {

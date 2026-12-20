@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
-import { signToken, verifyToken, type JwtPayload } from "./jwt";
+import { prisma } from "@/lib/db";
+import { authenticate, issueToken, type SessionUser } from "./authenticate";
 
 const COOKIE_NAME = "session";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
-export async function createSession(payload: JwtPayload): Promise<void> {
-  const token = await signToken(payload);
+export async function createSession(user: Parameters<typeof issueToken>[0]): Promise<void> {
+  const token = await issueToken(user);
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
@@ -16,11 +17,11 @@ export async function createSession(payload: JwtPayload): Promise<void> {
   });
 }
 
-export async function getSession(): Promise<JwtPayload | null> {
+export async function getSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) return null;
-  return verifyToken(token);
+  return authenticate(prisma, token);
 }
 
 export async function deleteSession(): Promise<void> {

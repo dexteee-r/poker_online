@@ -5,12 +5,14 @@ import "dotenv/config";
 import { createServer } from "node:http";
 import next from "next";
 import { Server } from "socket.io";
+import { authenticate } from "../src/lib/auth/authenticate";
 import { CLIENT_IP_HEADER } from "../src/lib/auth/rate-limit";
 import { prisma } from "../src/lib/db";
 import { cancelGame, cancelInterruptedGames, openGame, settleGame } from "../src/lib/ledger";
 import { getClientIp } from "./client-ip";
-import { TRUSTED_PROXIES } from "./config";
+import { MAX_SOCKET_MESSAGE_BYTES, TRUSTED_PROXIES } from "./config";
 import { assertSafeForProduction } from "./production-checks";
+import { isSameOrigin } from "./same-origin";
 import { registerSocketHandlers } from "./socket-handlers";
 
 const dev = process.env.NODE_ENV !== "production";
@@ -32,16 +34,25 @@ async function start() {
       warnedAboutProxy = true;
       console.warn("> Requête passée par un proxy : règle TRUSTED_PROXIES, sinon tous les joueurs partagent la même limite de connexion.");
     }
+    const changesData = req.method !== "GET" && req.method !== "HEAD";
+    if (changesData && !isSameOrigin(req)) {
+      res.writeHead(403, { "Content-Type": "application/json; charset=utf-8", Connection: "close" });
+      res.end(JSON.stringify({ success: false, error: "Origine refusée. Derrière un proxy, il doit transmettre l'en-tête Host." }));
+      return;
+    }
     req.headers[CLIENT_IP_HEADER] = getClientIp(req, TRUSTED_PROXIES); // écrase une valeur envoyée par le client
     handle(req, res);
   });
 
-  const io = new Server(httpServer);
+  const io = new Server(httpServer, {
+    maxHttpBufferSize: MAX_SOCKET_MESSAGE_BYTES,
+    allowRequest: (req, callback) => callback(null, isSameOrigin(req)),
+  });
   registerSocketHandlers(io, {
     openGame: (tableName, playerIds) => openGame(prisma, tableName, playerIds),
     settleGame: (outcome) => settleGame(prisma, outcome),
     cancelGame: (gameId) => cancelGame(prisma, gameId),
-  });
+  }, (token) => authenticate(prisma, token));
 
   httpServer.listen(port, () => {
     console.log(`> Ready on http://localhost:${port}`);

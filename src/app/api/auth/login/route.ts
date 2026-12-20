@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { readJson } from "@/lib/read-json";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
 import { checkRateLimit, getRequestIp, refundAttempt } from "@/lib/auth/rate-limit";
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
   const ipKey = `login:ip:${getRequestIp(request)}`;
   if (!checkRateLimit(ipKey).allowed) return tooManyAttempts();
 
-  const body = await request.json().catch(() => null);
+  const body = await readJson(request);
   if (!body) {
     return NextResponse.json(
       { success: false, error: "Corps de requête invalide." },
@@ -35,15 +36,9 @@ export async function POST(request: Request) {
   if (!checkRateLimit(accountKey, MAX_ATTEMPTS_PER_ACCOUNT).allowed) return tooManyAttempts();
 
   const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
-    return NextResponse.json(
-      { success: false, error: "Email ou mot de passe incorrect." },
-      { status: 401 }
-    );
-  }
-
-  const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) {
+  // Même durée que le compte existe ou non : sinon, le temps de réponse révèle qui est inscrit.
+  const valid = await verifyPassword(password, user?.passwordHash ?? null);
+  if (!user || !valid) {
     return NextResponse.json(
       { success: false, error: "Email ou mot de passe incorrect." },
       { status: 401 }
@@ -53,12 +48,7 @@ export async function POST(request: Request) {
   refundAttempt(ipKey);
   refundAttempt(accountKey);
 
-  await createSession({
-    sub: user.id,
-    email: user.email,
-    name: user.name,
-    role: user.role,
-  });
+  await createSession(user);
 
   return NextResponse.json({
     success: true,

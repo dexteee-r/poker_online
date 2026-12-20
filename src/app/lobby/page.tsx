@@ -20,6 +20,7 @@ function slugify(name: string): string {
     .normalize("NFD")
     .replace(DIACRITICS_PATTERN, "")
     .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 40) // limite du serveur
     .replace(/^-+|-+$/g, "");
 }
 

@@ -1,10 +1,9 @@
 import type { Server, Socket } from "socket.io";
-import { verifyToken } from "../src/lib/auth/jwt";
 import { getBetToMatch } from "../src/lib/poker/bets";
 import { SOCKET_EVENTS } from "../src/lib/socket/events";
 import type { GameOutcome, GameState, JoinRejection, PlayerAction, ServerGameState } from "../src/lib/types/game";
 import type { ApplyActionResult } from "../src/lib/poker/game-state";
-import { NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_DELAY_MS, TURN_TIME_LIMIT_MS } from "./config";
+import { MAX_SOCKETS_PER_PLAYER, NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_DELAY_MS, TURN_TIME_LIMIT_MS } from "./config";
 import {
   applyPlayerAction,
   beginStart,
@@ -28,6 +27,12 @@ export interface GameLedger {
   cancelGame(gameId: string): Promise<void>;
 }
 let ledger: GameLedger;
+
+/** Joueur à qui appartient un jeton de session, ou null s'il n'est pas (ou plus) valable. */
+export type Authenticate = (token: string) => Promise<{ sub: string; name: string } | null>;
+
+// Le nom arrive du réseau et s'affiche chez tous les joueurs du Lobby.
+const TABLE_ID_PATTERN = /^[\w-]{1,40}$/;
 
 // Un seul timer de tour actif par table. `turn` identifie la décision attendue.
 const turnTimers = new Map<string, { timer: NodeJS.Timeout; turn: string; endsAt: number }>();
@@ -283,26 +288,35 @@ function startGrace(io: Server, tableId: string, userId: string): void {
   graceTimers.set(`${tableId}:${userId}`, timer);
 }
 
-export function registerSocketHandlers(io: Server, gameLedger: GameLedger): void {
+export function registerSocketHandlers(io: Server, gameLedger: GameLedger, authenticate: Authenticate): void {
   ledger = gameLedger;
 
   // WS-1 : authentifie la connexion via le cookie de session (même JWT que les API routes).
   io.use(async (socket, next) => {
     const token = parseCookie(socket.handshake.headers.cookie, "session");
-    const payload = token ? await verifyToken(token) : null;
-    if (!payload) {
+    const player = token ? await authenticate(token).catch(() => null) : null;
+    if (!player) {
       next(new Error("Unauthorized"));
       return;
     }
-    socket.data.userId = payload.sub;
-    socket.data.userName = payload.name;
+    socket.data.userId = player.sub;
+    socket.data.userName = player.name;
     next();
   });
 
   io.on("connection", (socket: Socket) => {
+    const sameUser = [...io.sockets.sockets.values()].filter((s) => s.data.userId === socket.data.userId);
+    if (sameUser.length > MAX_SOCKETS_PER_PLAYER) {
+      socket.disconnect(true);
+      return;
+    }
+
     socket.on(SOCKET_EVENTS.JOIN_TABLE, async (payload?: { tableId?: unknown }) => {
       const tableId = payload?.tableId;
-      if (typeof tableId !== "string" || !tableId) return;
+      if (typeof tableId !== "string" || !TABLE_ID_PATTERN.test(tableId)) {
+        socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason: "invalid_name" satisfies JoinRejection });
+        return;
+      }
       const room = `table:${tableId}`;
       const state = joinTable(tableId, socket.data.userId as string, socket.data.userName as string);
       if (typeof state === "string") {
@@ -323,7 +337,9 @@ export function registerSocketHandlers(io: Server, gameLedger: GameLedger): void
       });
     });
 
-    socket.on(SOCKET_EVENTS.START_GAME, () => void handleStart(io, socket));
+    socket.on(SOCKET_EVENTS.START_GAME, () => {
+      handleStart(io, socket).catch((error) => console.error("Lancement de partie en erreur", error));
+    });
 
     // WS-3 : réception d'une action joueur -> validation/application via game-state.ts.
     socket.on(SOCKET_EVENTS.PLAYER_ACTION, async (action: PlayerAction) => {

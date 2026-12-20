@@ -13,7 +13,7 @@ const register = async (body: object) => {
   const request = new Request("http://localhost/api/auth/register", {
     method: "POST",
     headers: { "x-poker-client-ip": `test-${ip++}` }, // une adresse par essai : la limite n'est pas le sujet ici
-    body: JSON.stringify({ email: "ana@poker.test", password: "secret1", confirmPassword: "secret1", inviteToken: INVITE, ...body }),
+    body: JSON.stringify({ email: "ana@poker.test", password: "secret12", confirmPassword: "secret12", inviteToken: INVITE, ...body }),
   });
   return (await POST(request)).status;
 };
@@ -50,7 +50,12 @@ describe("inscription sur invitation (BUG-23)", () => {
     ["mot de passe", { password: 1234567, confirmPassword: 1234567 }],
     ["invitation", { inviteToken: ["VIP"] }],
     ["nom", { name: { a: 1 } }],
-  ])("refuse proprement un champ non textuel : %s", async (_label, fields) => {
+    ["nom trop long", { name: "x".repeat(31) }],
+    ["email trop long", { email: "x".repeat(250) + "@a.be" }],
+    ["email sans @", { email: "ana" }],
+    ["mot de passe court", { password: "1234567", confirmPassword: "1234567" }],
+    ["corps géant", { name: "x".repeat(20_000) }],
+  ])("refuse proprement un champ invalide : %s", async (_label, fields) => {
     expect(await register(fields)).toBe(400);
     expect((await db.inviteToken.findFirstOrThrow()).usedAt).toBeNull();
   });

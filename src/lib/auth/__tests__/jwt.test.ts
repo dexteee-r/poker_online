@@ -7,6 +7,7 @@ describe("jwt", () => {
     email: "test@poker.com",
     name: "TestUser",
     role: "player",
+    pwd: "empreinte",
   };
 
   it("should sign and verify a token", async () => {

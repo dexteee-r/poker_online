@@ -30,7 +30,7 @@ export async function registerPlayer(
       if (claimed.count === 0) return { refusal: "invalid_invite" as const };
 
       const user = await tx.user.create({
-        data: { email, passwordHash, name: name || email.split("@")[0], role: "player" },
+        data: { email, passwordHash, name: name || email.split("@")[0].slice(0, 30), role: "player" },
       });
       return { user };
     });

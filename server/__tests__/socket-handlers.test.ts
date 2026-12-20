@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { Server } from "socket.io";
 import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { signToken } from "../../src/lib/auth/jwt";
+import { signToken, verifyToken } from "../../src/lib/auth/jwt";
 import { SOCKET_EVENTS } from "../../src/lib/socket/events";
 import type { GameOutcome, GameState, HandResult, TableSummary } from "../../src/lib/types/game";
 
@@ -47,7 +47,7 @@ let sockets: Socket[] = [];
 beforeAll(async () => {
   http = createServer();
   io = new Server(http);
-  registerSocketHandlers(io, ledger);
+  registerSocketHandlers(io, ledger, verifyToken);
   await new Promise<void>((resolve) => http.listen(0, resolve));
   url = `http://localhost:${(http.address() as AddressInfo).port}`;
 });
@@ -88,7 +88,7 @@ const until = (check: () => unknown, timeout = 2000) => vi.waitFor(() => expect(
 const loseConnection = (c: Client) => c.socket.io.engine.close();
 
 async function open(id: string): Promise<Client> {
-  const token = await signToken({ sub: id, name: id, email: `${id}@poker.test`, role: "player" });
+  const token = await signToken({ sub: id, name: id, email: `${id}@poker.test`, role: "player", pwd: "" });
   const socket = connect(url, { extraHeaders: { cookie: `session=${token}` }, forceNew: true, reconnection: false });
   sockets.push(socket);
   const client: Client = { id, socket, states: [], results: [], errors: [], over: [], rejected: [] };
@@ -121,6 +121,25 @@ async function startHeadsUp() {
 const current = (clients: Client[]) => clients.find((c) => c.id === last(c).players[last(c).currentPlayerIndex].id)!;
 
 describe("connexion et diffusion", () => {
+  it.each([["géant", "x".repeat(41)], ["avec un chemin", "../profile"], ["vide", ""], ["non textuel", { a: 1 }]])(
+    "refuse un nom de table %s",
+    async (_label, tableId) => {
+      const a = await open("a");
+      a.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId });
+      await until(() => a.rejected.length);
+      expect(a.rejected).toEqual(["invalid_name"]);
+    }
+  );
+
+  it("limite un joueur à 10 connexions, sans gêner les autres", async () => {
+    const tabs: Client[] = [];
+    for (let i = 0; i < 10; i++) tabs.push(await open("glouton"));
+    const extra = await open("glouton");
+    await until(() => extra.socket.disconnected);
+    expect(tabs.every((t) => t.socket.connected)).toBe(true);
+    expect((await open("autre")).socket.connected).toBe(true);
+  });
+
   it("refuse une connexion sans session", async () => {
     const socket = connect(url, { forceNew: true, reconnection: false });
     sockets.push(socket);

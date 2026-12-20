@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { readJson } from "@/lib/read-json";
 import { adjustChips, MAX_ADJUSTMENT, type AdjustmentRefusal } from "@/lib/ledger";
 
 const REFUSALS: Record<AdjustmentRefusal, { error: string; status: number }> = {
@@ -17,11 +18,11 @@ export async function POST(request: Request) {
   const session = await getSession();
   if (!session || session.role !== "admin") return refuse("Accès refusé.", 403);
 
-  const body = await request.json().catch(() => null);
+  const body = await readJson(request);
   const target = typeof body?.target === "string" ? body.target.trim() : "";
   const amount = body?.amount;
   if (!target) return refuse("Indique l'email ou le nom du joueur.", 400);
-  if (!Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > MAX_ADJUSTMENT) {
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > MAX_ADJUSTMENT) {
     return refuse(`Le montant doit être un nombre entier entre 1 et ${MAX_ADJUSTMENT}.`, 400);
   }
 
