@@ -2,24 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { LogOut, Activity, ShieldAlert } from "lucide-react";
+import { Activity, Info, LogOut } from "lucide-react";
 import { PlayingCard } from "@/components/poker/PlayingCard";
 import { PlayerSeat, type SeatPosition } from "@/components/poker/PlayerSeat";
 import { BetControls } from "@/components/poker/BetControls";
 import { GameOverPanel } from "@/components/poker/GameOverPanel";
+import { HandGuide } from "@/components/poker/HandGuide";
+import { HandHistory } from "@/components/poker/HandHistory";
+import { SUIT_SYMBOLS } from "@/components/poker/MiniCard";
+import { Dialog } from "@/components/ui/Dialog";
 import { JoinRejected } from "@/components/poker/JoinRejected";
 import { WaitingRoom } from "@/components/poker/WaitingRoom";
 import { getHighestBet, getRaiseLimits } from "@/lib/poker/bets";
 import { HAND_LABELS } from "@/lib/poker/hand-labels";
 import { usePokerGame } from "@/hooks/usePokerGame";
-import type { Card, Player, Suit } from "@/lib/types/game";
+import type { Card, Player } from "@/lib/types/game";
 
-const SUIT_SYMBOLS: Record<Suit, string> = {
-  hearts: "♥",
-  diamonds: "♦",
-  clubs: "♣",
-  spades: "♠",
-};
+const NAV_BUTTON =
+  "flex items-center gap-2 p-2.5 md:px-4 md:py-2 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all";
 
 function toDisplayCard(card: Card) {
   return { suit: SUIT_SYMBOLS[card.suit], rank: card.rank };
@@ -42,6 +42,7 @@ export default function GameTablePage() {
 
   const [userId, setUserId] = useState<string | null>(null);
   const [betSize, setBetSize] = useState(0);
+  const [openDialog, setOpenDialog] = useState<"hands" | "history" | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -112,6 +113,8 @@ export default function GameTablePage() {
     return {
       stack: player.chips,
       active: isBettingPhase && gameState?.players[gameState.currentPlayerIndex]?.id === player.id,
+      // Un joueur peut parler deux fois de suite d'une rue à l'autre : la phase distingue ses deux tours.
+      turn: gameState?.turn && { ...gameState.turn, id: `${gameState.phase}:${gameState.turn.endsInMs}` },
       isOut: player.status === "folded" || player.status === "eliminated",
       handLabel: shown && HAND_LABELS[shown.hand.rank],
       amountWon: showdown?.winners.find((w) => w.playerId === player.id)?.amountWon,
@@ -136,14 +139,31 @@ export default function GameTablePage() {
             <span>Pot: <span className="text-emerald-400">${livePot.toLocaleString()}</span></span>
           </div>
         </div>
-        <button
-          onClick={handleLeave}
-          className="flex items-center gap-2 px-4 py-2 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 hover:border-rose-900/50 transition-all"
-        >
-          <LogOut size={14} />
-          <span className="hidden md:inline">Leave</span>
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => setOpenDialog("history")} aria-label="Historique" className={`lg:hidden ${NAV_BUTTON}`}>
+            <Activity size={14} />
+            <span className="hidden md:inline">Historique</span>
+          </button>
+          <button onClick={() => setOpenDialog("hands")} aria-label="Combinaisons" className={NAV_BUTTON}>
+            <Info size={14} />
+            <span className="hidden md:inline">Combinaisons</span>
+          </button>
+          <button onClick={handleLeave} aria-label="Quitter la table" className={`${NAV_BUTTON} hover:!text-rose-400`}>
+            <LogOut size={14} />
+            <span className="hidden md:inline">Quitter</span>
+          </button>
+        </div>
       </nav>
+
+      {openDialog && (
+        <Dialog
+          title={openDialog === "hands" ? "Les combinaisons" : "Historique de la main"}
+          notice={isMyTurn ? "C'est à toi de jouer." : undefined}
+          onClose={() => setOpenDialog(null)}
+        >
+          {openDialog === "hands" ? <HandGuide /> : <HandHistory events={gameState.history} players={gameState.players} />}
+        </Dialog>
+      )}
 
       {/* Main Game Area */}
       <div className="relative flex-1 max-w-[1400px] mx-auto w-full flex flex-col lg:grid lg:grid-cols-12 gap-6 z-10 h-full">
@@ -156,17 +176,12 @@ export default function GameTablePage() {
                 <PlayingCard key={i} {...toShownCard(card)} delay={i * 150} />
               ))}
             </div>
-            {showdown && (
-              <div role="status" className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-max max-w-[90vw] text-center text-sm font-bold text-emerald-400">
-                {/* Avec des side pots, chaque gagnant peut remporter un montant différent. */}
-                {showdown.winners.map((w) => (
-                  <p key={w.playerId}>
-                    {gameState.players.find((p) => p.id === w.playerId)?.name ?? "?"} remporte ${w.amountWon.toLocaleString()}
-                    {w.hand && ` · ${HAND_LABELS[w.hand.rank]}`}
-                  </p>
-                ))}
-              </div>
-            )}
+            {/* À l'écran, le gain s'affiche sur la place du gagnant. Ici, la version pour lecteur d'écran. */}
+            <p role="status" className="sr-only">
+              {showdown?.winners
+                .map((w) => `${gameState.players.find((p) => p.id === w.playerId)?.name ?? "?"} remporte ${w.amountWon}`)
+                .join(", ")}
+            </p>
           </div>
 
           {/* Players */}
@@ -187,21 +202,19 @@ export default function GameTablePage() {
         <aside className="hidden lg:flex col-span-3 flex-col gap-4 bg-zinc-900/40 backdrop-blur-xl rounded-3xl border border-white/5 p-5 shadow-2xl">
           <div className="flex items-center gap-2 text-[10px] font-mono uppercase text-zinc-500 mb-2 pb-2 border-b border-white/5">
             <Activity size={14} className="text-emerald-500" />
-            Live Activity
+            Historique de la main
           </div>
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar text-xs text-zinc-600 italic">
-            Historique bientôt disponible.
-          </div>
-
-          <div className="mt-auto pt-4 border-t border-white/5 flex items-start gap-2 text-[10px] text-zinc-500">
-            <ShieldAlert size={12} className="text-rose-500 mt-0.5 flex-shrink-0" />
-            <p>End-to-End Encrypted. Backend verification active.</p>
+          {/* En absolu : une longue main défile dans la colonne au lieu d'agrandir la table. */}
+          <div className="relative flex-1">
+            <div className="absolute inset-0">
+              <HandHistory events={gameState.history} players={gameState.players} />
+            </div>
           </div>
         </aside>
       </div>
 
       {error && (
-        <p className="max-w-[1400px] mx-auto w-full text-center text-rose-400 text-xs uppercase tracking-wider z-20">
+        <p role="alert" className="max-w-[1400px] mx-auto w-full text-center text-rose-400 text-sm z-20">
           {error}
         </p>
       )}

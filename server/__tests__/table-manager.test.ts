@@ -120,6 +120,31 @@ describe("table-manager", () => {
     expect(outcome.results.reduce((sum, r) => sum + r.finalChips, 0)).toBe(2000);
   });
 
+  it("l'historique raconte la main, et repart à zéro à la suivante", () => {
+    play("a", "b", "c");
+    const [dealer, small, big] = [toAct(), ...["a", "b", "c"].filter((id) => id !== toAct())];
+    applyPlayerAction(table, dealer, { type: "raise", amount: 60 });
+    const second = toAct();
+    applyPlayerAction(table, second, { type: "call" });
+    removePlayer(table, toAct());
+    const flop = current().communityCards;
+    applyPlayerAction(table, toAct(), { type: "all-in" });
+    applyPlayerAction(table, toAct(), { type: "fold" });
+
+    const events = current().history;
+    expect(events.map((e) => e.type)).toEqual(
+      ["blind", "blind", "raise", "call", "leave", "street", "raise", "fold", "win"]
+    );
+    expect(events[2]).toEqual({ type: "raise", playerId: dealer, amount: 60, allIn: false });
+    expect(events[3]).toEqual({ type: "call", playerId: second, amount: 50, allIn: false });
+    expect([small, big]).toContain((events[4] as { playerId: string }).playerId);
+    expect(events[5]).toEqual({ type: "street", phase: "flop", cards: flop });
+    expect(events[6]).toMatchObject({ amount: 940, allIn: true });
+
+    startNextHand(table);
+    expect(current().history.map((e) => e.type)).toEqual(["blind", "blind"]);
+  });
+
   it("le dernier en lice gagne même s'il part avant l'écran de fin", () => {
     play("a", "b");
     const leaver = toAct();

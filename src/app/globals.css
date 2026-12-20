@@ -5,7 +5,7 @@
   --font-mono: var(--font-geist-mono);
 
   --animate-slide-in: slide-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  --animate-shrink: shrink 15s linear forwards;
+  --animate-shrink: shrink linear forwards; /* durée : voir TurnTimer */
 }
 
 /* Card flip animation */

@@ -20,7 +20,7 @@ function makeState(players: Player[], overrides: Partial<ServerGameState> = {}):
   return {
     id: "t", stage: "playing", gameId: "g1", lastStandingId: null, phase: "preflop", players, communityCards: [], pot: 0, currentPlayerIndex: 0, dealerIndex: 0,
     smallBlind: 10, bigBlind: 20, minimumRaise: 20, deck: [], lastRaiseAmount: 20, lastAggressorIndex: -1,
-    actedThisRound: [], committed: [], ...overrides,
+    actedThisRound: [], committed: [], history: [], ...overrides,
   };
 }
 

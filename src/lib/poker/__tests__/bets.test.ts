@@ -46,7 +46,7 @@ it("le serveur accepte toutes les relances proposées par l'écran", () => {
     const base: ServerGameState = {
       id: "t", stage: "playing", gameId: "g", lastStandingId: null, phase: "waiting", players, communityCards: [],
       pot: 0, currentPlayerIndex: 0, dealerIndex: 0, smallBlind: 10, bigBlind: 20, minimumRaise: 20, deck: [],
-      lastRaiseAmount: 20, lastAggressorIndex: -1, actedThisRound: [], committed: [],
+      lastRaiseAmount: 20, lastAggressorIndex: -1, actedThisRound: [], committed: [], history: [],
     };
     let state = progressHand(startHand(base)).state;
 

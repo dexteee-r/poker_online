@@ -162,6 +162,7 @@ describe("connexion et diffusion", () => {
     player.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { type: "raise", amount: "abc" });
     player.socket.emit(SOCKET_EVENTS.JOIN_TABLE);
     await until(() => player.errors.length === 2);
+    expect(player.errors).toEqual(["Action invalide.", expect.any(String)]);
     player.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { type: "call" });
     await until(() => last(a).players.every((p) => p.currentBet === 20));
   });
@@ -237,6 +238,18 @@ describe("partir et revenir", () => {
     await join(slow.id);
     await until(() => other.results.length);
     expect(Date.now() - start).toBeLessThan(950); // 700 ms au total, pas 400 + 700
+  });
+
+  it("envoie le temps restant, sans le remettre à zéro pour qui revient", async () => {
+    const { a, b } = await startHeadsUp();
+    const slow = current([a, b]);
+    expect(last(slow).turn?.limitMs).toBe(700);
+    expect(last(slow).turn!.endsInMs).toBeGreaterThan(600);
+    await sleep(300);
+    const back = await join(slow.id);
+    expect(last(back).turn!.endsInMs).toBeLessThan(450);
+    await until(() => last(a).phase === "showdown");
+    expect(last(a).turn).toBeNull();
   });
 
   it("changer de table libère la première", async () => {

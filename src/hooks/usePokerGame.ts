@@ -5,6 +5,8 @@ import { io, type Socket } from "socket.io-client";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
 import type { GameOutcome, GameState, HandResult, JoinRejection, PlayerAction } from "@/lib/types/game";
 
+const ERROR_DISPLAY_MS = 5_000;
+
 /**
  * Hook principal — pont entre l'UI et le serveur (WebSocket).
  * Rejoint automatiquement `tableId` à la connexion, quitte proprement au démontage.
@@ -19,6 +21,13 @@ export function usePokerGame(tableId: string) {
   const socketRef = useRef<Socket | null>(null);
   // Partie finie ou place refusée : une reconnexion automatique ne doit pas nous rasseoir.
   const isDoneRef = useRef(false);
+
+  // Un message d'erreur s'efface tout seul, ou dès l'action suivante.
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), ERROR_DISPLAY_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   useEffect(() => {
     const socket = io({ withCredentials: true });
@@ -53,6 +62,7 @@ export function usePokerGame(tableId: string) {
   }, [tableId]);
 
   function sendAction(action: PlayerAction) {
+    setError(null);
     socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ACTION, action);
   }
 

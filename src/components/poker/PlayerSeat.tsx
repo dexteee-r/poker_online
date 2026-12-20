@@ -1,5 +1,6 @@
 import { User } from "lucide-react";
 import { PlayingCard } from "./PlayingCard";
+import { TurnTimer } from "./TurnTimer";
 
 export type SeatPosition = "bottom" | "left" | "top-left" | "top" | "top-right" | "right";
 
@@ -9,6 +10,7 @@ interface PlayerSeatProps {
   name: string;
   isUser?: boolean;
   active?: boolean;
+  turn?: { id: string; endsInMs: number; limitMs: number } | null; // temps restant, si c'est son tour
   isOut?: boolean; // couché ou éliminé
   handLabel?: string; // main montrée à l'abattage
   amountWon?: number;
@@ -25,7 +27,7 @@ const positionClasses: Record<SeatPosition, string> = {
   right: "bottom-6 right-2 md:bottom-auto md:top-1/2 md:right-6 md:-translate-y-1/2",
 };
 
-export function PlayerSeat({ position, stack, name, isUser = false, active = false, isOut = false, handLabel, amountWon, cards }: PlayerSeatProps) {
+export function PlayerSeat({ position, stack, name, isUser = false, active = false, turn, isOut = false, handLabel, amountWon, cards }: PlayerSeatProps) {
   return (
     <div className={`absolute flex flex-col items-center ${positionClasses[position]} z-20 ${isOut ? "opacity-40" : ""}`}>
       {/* Hole Cards */}
@@ -59,16 +61,14 @@ export function PlayerSeat({ position, stack, name, isUser = false, active = fal
         <div className="font-mono text-sm text-emerald-400">
           ${stack.toLocaleString()}
         </div>
-        {handLabel && (
-          <div className={`text-xs mt-0.5 whitespace-nowrap ${amountWon ? "text-white font-bold" : "text-zinc-400"}`}>{handLabel}</div>
-        )}
+        <div className="whitespace-nowrap text-xs md:flex md:justify-center md:gap-1.5">
+          {amountWon !== undefined && (
+            <div className="font-mono font-bold text-amber-300">+${amountWon.toLocaleString()}</div>
+          )}
+          {handLabel && <div className={amountWon ? "font-bold text-white" : "text-zinc-400"}>{handLabel}</div>}
+        </div>
 
-        {/* Timer progress bar */}
-        {active && (
-          <div className="absolute -bottom-px left-4 right-4 h-[2px] bg-emerald-500/20 overflow-hidden rounded-full">
-            <div className="h-full bg-emerald-400 shadow-[0_0_10px_#34d399] animate-shrink" />
-          </div>
-        )}
+        {active && turn && <TurnTimer key={turn.id} endsInMs={turn.endsInMs} limitMs={turn.limitMs} />}
       </div>
     </div>
   );

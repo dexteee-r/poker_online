@@ -30,6 +30,15 @@ export type GamePhase = "waiting" | "preflop" | "flop" | "turn" | "river" | "sho
  */
 export type TableStage = "lobby" | "starting" | "playing";
 
+/** Une ligne de l'historique de la main (TABLE-8). Uniquement des informations publiques. */
+export type HandEvent =
+  | { type: "blind"; playerId: string; amount: number }
+  | { type: "fold" | "check" | "leave"; playerId: string }
+  | { type: "call"; playerId: string; amount: number; allIn: boolean } // amount : jetons ajoutés
+  | { type: "raise"; playerId: string; amount: number; allIn: boolean } // amount : mise totale du tour
+  | { type: "street"; phase: GamePhase; cards: Card[] }
+  | { type: "win"; playerId: string; amount: number };
+
 export interface GameState {
   id: string;
   stage: TableStage;
@@ -43,6 +52,9 @@ export interface GameState {
   smallBlind: number;
   bigBlind: number;
   minimumRaise: number;
+  history: HandEvent[]; // main en cours
+  // Temps du joueur dont c'est le tour. Durée restante plutôt qu'une heure : les horloges diffèrent.
+  turn: { endsInMs: number; limitMs: number } | null;
 }
 
 export type PlayerAction =
@@ -73,7 +85,7 @@ export interface ActionResult {
 }
 
 // État serveur étendu (jamais envoyé au client)
-export interface ServerGameState extends Omit<GameState, "hostId"> {
+export interface ServerGameState extends Omit<GameState, "hostId" | "turn"> {
   gameId: string | null;         // partie enregistrée en base, une fois lancée
   lastStandingId: string | null; // dernier joueur en lice, s'il est parti avant la fin officielle
   deck: Card[];

@@ -1,29 +1,44 @@
-type PokerAction = "Raise" | "Fold" | "Call" | "Check" | "All-In";
+import type { HandEvent } from "@/lib/types/game";
+import { MiniCard } from "./MiniCard";
 
-interface HistoryItemProps {
-  player: string;
-  action: PokerAction;
-  amount: number | null;
-}
+const STREETS: Record<string, string> = { flop: "Flop", turn: "Turn", river: "River" };
 
-const actionColors: Record<PokerAction, string> = {
-  Fold: "text-zinc-500",
-  Raise: "text-emerald-400",
-  Call: "text-blue-400",
-  Check: "text-zinc-400",
-  "All-In": "text-amber-400",
+const COLORS: Record<Exclude<HandEvent["type"], "street">, string> = {
+  blind: "text-zinc-400",
+  fold: "text-zinc-500",
+  check: "text-zinc-300",
+  leave: "text-zinc-500",
+  call: "text-blue-300",
+  raise: "text-emerald-400",
+  win: "text-amber-300",
 };
 
-export function HistoryItem({ player, action, amount }: HistoryItemProps) {
+function describe(event: Exclude<HandEvent, { type: "street" }>): string {
+  switch (event.type) {
+    case "blind": return `blind $${event.amount}`;
+    case "fold": return "se couche";
+    case "check": return "check";
+    case "leave": return "quitte la table";
+    case "call": return `suit $${event.amount.toLocaleString()}${event.allIn ? ", tapis" : ""}`;
+    case "raise": return `${event.allIn ? "tapis" : "monte"} à $${event.amount.toLocaleString()}`;
+    case "win": return `gagne $${event.amount.toLocaleString()}`;
+  }
+}
+
+/** Une ligne de l'historique : l'action d'un joueur, ou de nouvelles cartes communes. */
+export function HistoryItem({ event, playerName }: { event: HandEvent; playerName: (id: string) => string }) {
+  if (event.type === "street") {
+    return (
+      <li className="mt-2 flex items-center gap-1.5 border-t border-white/5 pb-1 pt-3 text-xs font-bold text-zinc-400">
+        <span className="mr-1">{STREETS[event.phase]}</span>
+        {event.cards.map((card) => <MiniCard key={card.rank + card.suit} card={card} />)}
+      </li>
+    );
+  }
   return (
-    <div className="flex justify-between items-center py-2 border-b border-white/5 text-xs">
-      <span className="text-zinc-300 font-medium">{player}</span>
-      <div className="flex gap-3 text-right">
-        <span className={`font-bold uppercase tracking-wider ${actionColors[action]}`}>
-          {action}
-        </span>
-        {amount && <span className="font-mono text-zinc-400 w-12">${amount}</span>}
-      </div>
-    </div>
+    <li className="flex justify-between gap-3 py-1 text-sm">
+      <span className="truncate text-zinc-300">{playerName(event.playerId)}</span>
+      <span className={`flex-shrink-0 ${COLORS[event.type]}`}>{describe(event)}</span>
+    </li>
   );
 }

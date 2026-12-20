@@ -30,7 +30,7 @@ export interface GameLedger {
 let ledger: GameLedger;
 
 // Un seul timer de tour actif par table. `turn` identifie la décision attendue.
-const turnTimers = new Map<string, { timer: NodeJS.Timeout; turn: string }>();
+const turnTimers = new Map<string, { timer: NodeJS.Timeout; turn: string; endsAt: number }>();
 
 // Joueurs déconnectés qui peuvent encore revenir, par "table:joueur".
 const graceTimers = new Map<string, NodeJS.Timeout>();
@@ -54,6 +54,7 @@ function parseCookie(header: string | undefined, name: string): string | undefin
  * jamais les champs internes serveur (deck, etc.) — cf. SEC-1.
  */
 function toClientState(state: ServerGameState, forPlayerId: string): GameState {
+  const turnTimer = turnTimers.get(state.id);
   // Allowlist explicite des champs publics (plutôt qu'exclure les champs serveur) :
   // un futur champ ajouté à ServerGameState reste privé par défaut, pas fuité par erreur.
   return {
@@ -68,17 +69,19 @@ function toClientState(state: ServerGameState, forPlayerId: string): GameState {
     smallBlind: state.smallBlind,
     bigBlind: state.bigBlind,
     minimumRaise: state.minimumRaise,
+    history: state.history,
+    turn: turnTimer ? { endsInMs: Math.max(0, turnTimer.endsAt - Date.now()), limitMs: TURN_TIME_LIMIT_MS } : null,
     players: state.players.map((p) => (p.id === forPlayerId ? p : { ...p, hand: [] })),
   };
 }
 
 async function broadcastTableState(io: Server, tableId: string, state: ServerGameState): Promise<void> {
+  scheduleTurnTimer(io, tableId, state); // avant l'envoi : l'état contient le temps restant
   const room = `table:${tableId}`;
   const sockets = await io.in(room).fetchSockets();
   for (const s of sockets) {
     s.emit(SOCKET_EVENTS.GAME_STATE_UPDATE, toClientState(state, s.data.userId as string));
   }
-  scheduleTurnTimer(io, tableId, state);
 }
 
 function scheduleNextHand(io: Server, tableId: string, delayMs: number): void {
@@ -107,7 +110,7 @@ function clearTurnTimer(tableId: string): void {
 }
 
 /**
- * Arme le timer de tour pour l'état donné — appelé après chaque broadcast. Si c'est toujours
+ * Arme le timer de tour pour l'état donné — appelé à chaque broadcast. Si c'est toujours
  * la même décision qui est attendue (ex: un joueur a rafraîchi sa page), le timer en cours
  * continue : sinon, rafraîchir donnerait du temps de réflexion illimité.
  */
@@ -127,7 +130,7 @@ function scheduleTurnTimer(io: Server, tableId: string, state: ServerGameState):
     turnTimers.delete(tableId);
     void handleTurnTimeout(io, tableId, player.id);
   }, TURN_TIME_LIMIT_MS);
-  turnTimers.set(tableId, { timer, turn });
+  turnTimers.set(tableId, { timer, turn, endsAt: Date.now() + TURN_TIME_LIMIT_MS });
 }
 
 /**

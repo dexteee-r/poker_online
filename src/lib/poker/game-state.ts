@@ -1,4 +1,5 @@
 import type {
+  HandEvent,
   Player,
   ServerGameState,
   PlayerAction,
@@ -89,7 +90,7 @@ export function startHand(state: ServerGameState): ServerGameState {
   );
 
   const withBlinds = postBlinds(dealtPlayers, state.dealerIndex, state.smallBlind, state.bigBlind);
-  const { bigBlindIndex } = getBlindsPositions(state.dealerIndex, dealtPlayers);
+  const { smallBlindIndex, bigBlindIndex } = getBlindsPositions(state.dealerIndex, dealtPlayers);
 
   return withMinimumRaise({
     ...state,
@@ -103,6 +104,11 @@ export function startHand(state: ServerGameState): ServerGameState {
     lastAggressorIndex: bigBlindIndex,
     actedThisRound: [],
     committed: [],
+    history: [smallBlindIndex, bigBlindIndex].map((i) => ({
+      type: "blind",
+      playerId: withBlinds[i].id,
+      amount: withBlinds[i].currentBet,
+    })),
   });
 }
 
@@ -160,6 +166,10 @@ export function advancePhase(state: ServerGameState): ServerGameState {
 
   return withMinimumRaise({
     ...nextState,
+    history: [
+      ...state.history,
+      { type: "street", phase, cards: communityCards.slice(state.communityCards.length) },
+    ],
     currentPlayerIndex: nextToActOr(players, state.dealerIndex, state.currentPlayerIndex),
   });
 }
@@ -189,7 +199,7 @@ export function resolveShowdown(state: ServerGameState): { state: ServerGameStat
       winners: [{ playerId: winnerId, amountWon: pot }],
       revealedHands: [],
     };
-    return { state: { ...state, players: finalPlayers, pot: 0, phase: "showdown" }, result };
+    return { state: settled(state, finalPlayers, result), result };
   }
 
   const contenderSeats = players.flatMap((p, i) => (isInHand(p) ? [i] : []));
@@ -216,10 +226,13 @@ export function resolveShowdown(state: ServerGameState): { state: ServerGameStat
   }));
   const { revealedHands } = determineWinners(contenders, state.communityCards, pot);
 
-  return {
-    state: { ...state, players: finalPlayers, pot: 0, phase: "showdown" },
-    result: { winners: [...winners.values()], revealedHands },
-  };
+  const result: HandResult = { winners: [...winners.values()], revealedHands };
+  return { state: settled(state, finalPlayers, result), result };
+}
+
+function settled(state: ServerGameState, players: Player[], { winners }: HandResult): ServerGameState {
+  const wins = winners.map((w): HandEvent => ({ type: "win", playerId: w.playerId, amount: w.amountWon }));
+  return { ...state, players, pot: 0, phase: "showdown", history: [...state.history, ...wins] };
 }
 
 /**
@@ -243,23 +256,23 @@ export function progressHand(state: ServerGameState): ApplyActionResult {
 export function validateAction(state: ServerGameState, playerId: string, action: PlayerAction): ActionResult {
   // L'action vient du réseau : le type TypeScript ne garantit rien à l'exécution.
   if (typeof action !== "object" || action === null) {
-    return { valid: false, error: "Invalid action" };
+    return { valid: false, error: "Action invalide." };
   }
   if (state.phase === "waiting" || state.phase === "showdown") {
-    return { valid: false, error: "No betting round in progress" };
+    return { valid: false, error: "Aucune mise n'est en cours." };
   }
 
   const playerIndex = state.players.findIndex((p) => p.id === playerId);
   if (playerIndex === -1) {
-    return { valid: false, error: "Player not found" };
+    return { valid: false, error: "Tu n'es pas assis à cette table." };
   }
   if (playerIndex !== state.currentPlayerIndex) {
-    return { valid: false, error: "Not your turn" };
+    return { valid: false, error: "Ce n'est pas ton tour." };
   }
 
   const player = state.players[playerIndex];
   if (player.status !== "active") {
-    return { valid: false, error: "Player cannot act" };
+    return { valid: false, error: "Tu ne peux plus agir dans cette main." };
   }
 
   const highestBet = getHighestBet(state.players);
@@ -271,41 +284,50 @@ export function validateAction(state: ServerGameState, playerId: string, action:
 
     case "check":
       return toCall > 0
-        ? { valid: false, error: "Cannot check, must call or fold" }
+        ? { valid: false, error: "Tu ne peux pas checker : il y a une mise à suivre." }
         : { valid: true };
 
     case "call":
       return toCall <= 0
-        ? { valid: false, error: "Nothing to call" }
+        ? { valid: false, error: "Il n'y a rien à suivre." }
         : { valid: true };
 
     case "all-in":
       return player.chips <= 0
-        ? { valid: false, error: "No chips left" }
+        ? { valid: false, error: "Tu n'as plus de jetons." }
         : { valid: true };
 
     case "raise": {
       if (!Number.isSafeInteger(action.amount)) {
-        return { valid: false, error: "Raise must be a whole number" };
+        return { valid: false, error: "La relance doit être un nombre entier." };
       }
       const minRaiseTo = highestBet + state.lastRaiseAmount;
       const maxRaiseTo = player.currentBet + player.chips;
       if (action.amount <= highestBet) {
-        return { valid: false, error: "Raise must exceed the current bet" };
+        return { valid: false, error: "La relance doit dépasser la mise en cours." };
       }
       if (action.amount > maxRaiseTo) {
-        return { valid: false, error: "Raise exceeds available chips" };
+        return { valid: false, error: "Tu n'as pas assez de jetons pour cette relance." };
       }
       // Un all-in pour moins que la relance minimale légale est autorisé.
       if (action.amount < minRaiseTo && action.amount < maxRaiseTo) {
-        return { valid: false, error: `Raise must be at least ${minRaiseTo}` };
+        return { valid: false, error: `La relance doit être d'au moins ${minRaiseTo}.` };
       }
       return { valid: true };
     }
 
     default:
-      return { valid: false, error: "Unknown action" };
+      return { valid: false, error: "Action inconnue." };
   }
+}
+
+/** Un all-in est noté « call » ou « raise » selon son effet, avec `allIn`. */
+function describeAction(action: PlayerAction, before: Player, after: Player, highestBet: number): HandEvent {
+  if (action.type === "fold" || action.type === "check") return { type: action.type, playerId: before.id };
+  const allIn = after.chips === 0;
+  return after.currentBet > highestBet
+    ? { type: "raise", playerId: before.id, amount: after.currentBet, allIn }
+    : { type: "call", playerId: before.id, amount: after.currentBet - before.currentBet, allIn };
 }
 
 export interface ApplyActionResult {
@@ -321,7 +343,7 @@ export interface ApplyActionResult {
 export function applyAction(state: ServerGameState, playerId: string, action: PlayerAction): ApplyActionResult {
   const validation = validateAction(state, playerId, action);
   if (!validation.valid) {
-    throw new Error(validation.error ?? "Invalid action");
+    throw new Error(validation.error ?? "Action invalide.");
   }
 
   const playerIndex = state.players.findIndex((p) => p.id === playerId);
@@ -380,6 +402,7 @@ export function applyAction(state: ServerGameState, playerId: string, action: Pl
   const nextState: ServerGameState = {
     ...state,
     players,
+    history: [...state.history, describeAction(action, player, players[playerIndex], highestBet)],
     lastRaiseAmount,
     lastAggressorIndex,
     actedThisRound: [...state.actedThisRound, playerIndex],

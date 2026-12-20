@@ -39,6 +39,7 @@ function createTable(tableId: string): ServerGameState {
     lastAggressorIndex: -1,
     actedThisRound: [],
     committed: [],
+    history: [],
   };
 }
 
@@ -229,7 +230,7 @@ export function startNextHand(tableId: string): ApplyActionResult | null {
 
 export function validatePlayerAction(tableId: string, playerId: string, action: PlayerAction): ActionResult {
   const state = tables.get(tableId);
-  if (!state) return { valid: false, error: "Table closed" };
+  if (!state) return { valid: false, error: "La table est fermée." };
   return validateAction(state, playerId, action);
 }
 
@@ -275,6 +276,7 @@ export function removePlayer(tableId: string, playerId: string): ApplyActionResu
     return { state: next };
   }
 
+  next.history = [...state.history, { type: "leave", playerId }];
   const outcome = progressHand(next);
   // Personne d'autre n'est concerné : on passe seulement la parole si c'était son tour.
   if (outcome.state === next && next.currentPlayerIndex === playerIndex) {
