@@ -13,6 +13,7 @@ export function usePokerGame(tableId: string) {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [handResult, setHandResult] = useState<HandResult | null>(null);
+  const [isClosed, setIsClosed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
 
@@ -28,6 +29,7 @@ export function usePokerGame(tableId: string) {
 
     socket.on(SOCKET_EVENTS.GAME_STATE_UPDATE, (state: GameState) => setGameState(state));
     socket.on(SOCKET_EVENTS.HAND_RESULT, (result: HandResult) => setHandResult(result));
+    socket.on(SOCKET_EVENTS.TABLE_CLOSED, () => setIsClosed(true));
     socket.on(SOCKET_EVENTS.ERROR, ({ message }: { message: string }) => setError(message));
 
     return () => {
@@ -63,6 +65,7 @@ export function usePokerGame(tableId: string) {
   return {
     gameState,
     isConnected,
+    isClosed,
     handResult,
     error,
     fold,

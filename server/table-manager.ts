@@ -16,7 +16,6 @@ const SMALL_BLIND = 10;
 const BIG_BLIND = 20;
 
 // État en mémoire, un seul process. Pas de persistance : redémarrer le serveur vide les tables.
-// Simplification volontaire tant que le Lobby (Sprint 4) n'existe pas.
 const tables = new Map<string, ServerGameState>();
 
 function createTable(tableId: string): ServerGameState {
@@ -39,6 +38,10 @@ function createTable(tableId: string): ServerGameState {
   };
 }
 
+export function getTable(tableId: string): ServerGameState | undefined {
+  return tables.get(tableId);
+}
+
 export function getOrCreateTable(tableId: string): ServerGameState {
   let table = tables.get(tableId);
   if (!table) {
@@ -50,6 +53,16 @@ export function getOrCreateTable(tableId: string): ServerGameState {
 
 function setTable(tableId: string, state: ServerGameState): void {
   tables.set(tableId, state);
+}
+
+/**
+ * Ferme la table si plus personne ne peut y jouer. Un joueur déconnecté mais encore dans
+ * son délai de retour n'est pas "eliminated" : la table reste donc ouverte pour lui.
+ */
+export function closeTableIfAbandoned(tableId: string): boolean {
+  const state = tables.get(tableId);
+  if (!state || state.players.some((p) => p.status !== "eliminated")) return false;
+  return tables.delete(tableId);
 }
 
 /**
@@ -92,14 +105,22 @@ function dealOrWait(state: ServerGameState, rotateDealer: boolean): ApplyActionR
 }
 
 /**
- * Assoit un joueur à la table (ou le retrouve s'il est déjà assis). Démarre
- * automatiquement la première main quand on passe à 2+ joueurs éligibles.
+ * Assoit un joueur à la table, ou lui rend sa place et son tapis s'il revient. Démarre
+ * automatiquement une main si la table attendait des joueurs.
  */
 export function addPlayerToTable(tableId: string, playerId: string, name: string): ApplyActionResult {
   let state = getOrCreateTable(tableId);
 
-  const alreadySeated = state.players.some((p) => p.id === playerId);
-  if (!alreadySeated) {
+  const seated = state.players.find((p) => p.id === playerId);
+  if (seated) {
+    // Parti avec des jetons : il rejoue dès la prochaine main. Ruiné : il reste spectateur.
+    if (seated.status === "eliminated" && seated.chips > 0) {
+      const players = state.players.map((p) =>
+        p.id === playerId ? { ...p, status: "waiting" as const, hand: [] } : p
+      );
+      state = { ...state, players };
+    }
+  } else {
     const newPlayer: Player = {
       id: playerId,
       name,
@@ -131,7 +152,8 @@ export function startNextHand(tableId: string): ApplyActionResult | null {
 }
 
 export function validatePlayerAction(tableId: string, playerId: string, action: PlayerAction): ActionResult {
-  const state = getOrCreateTable(tableId);
+  const state = tables.get(tableId);
+  if (!state) return { valid: false, error: "Table closed" };
   return validateAction(state, playerId, action);
 }
 
@@ -143,7 +165,7 @@ export function applyPlayerAction(tableId: string, playerId: string, action: Pla
 }
 
 /**
- * Retire un joueur (déconnexion ou départ explicite). S'il était encore en lice dans
+ * Retire un joueur (départ explicite, ou déconnexion sans retour). S'il était encore en lice dans
  * la main en cours, on le force au statut "eliminated" et on referme le tour de mise
  * si besoin — sans passer par validateAction (une déconnexion n'attend pas son tour).
  */

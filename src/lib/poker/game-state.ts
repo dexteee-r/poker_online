@@ -7,6 +7,7 @@ import type {
 } from "../types/game";
 import { createShuffledDeck, dealHoleCards, dealCards } from "./deck";
 import { getBlindsPositions, postBlinds } from "./table";
+import { getHighestBet } from "./bets";
 import { determineWinners } from "./hand-evaluator";
 import { buildPots } from "./pots";
 
@@ -30,10 +31,6 @@ export function getNextToAct(players: Player[], fromIndex: number): number {
 /** Comme `getNextToAct`, mais rend `fallback` quand tout le monde est all-in. */
 function nextToActOr(players: Player[], fromIndex: number, fallback: number): number {
   return players.some((p) => p.status === "active") ? getNextToAct(players, fromIndex) : fallback;
-}
-
-export function getHighestBet(players: Player[]): number {
-  return Math.max(0, ...players.filter(isInHand).map((p) => p.currentBet));
 }
 
 function withMinimumRaise(state: ServerGameState): ServerGameState {

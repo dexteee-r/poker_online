@@ -1,0 +1,14 @@
+/** Durée en ms lue dans l'environnement (les tests la raccourcissent), sinon la valeur par défaut. */
+function durationFromEnv(name: string, defaultMs: number): number {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value > 0 ? value : defaultMs;
+}
+
+/** Pause entre la fin d'une main et la suivante. */
+export const NEXT_HAND_DELAY_MS = durationFromEnv("NEXT_HAND_DELAY_MS", 4_000);
+
+/** ENGINE-8 : délai avant fold/check automatique si le joueur dont c'est le tour n'agit pas. */
+export const TURN_TIME_LIMIT_MS = durationFromEnv("TURN_TIME_LIMIT_MS", 30_000);
+
+/** ENGINE-9 : temps laissé à un joueur déconnecté pour revenir avant de quitter la partie. */
+export const RECONNECT_GRACE_MS = durationFromEnv("RECONNECT_GRACE_MS", 60_000);

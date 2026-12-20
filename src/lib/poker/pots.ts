@@ -37,6 +37,12 @@ export function buildPots(contributions: number[], contenders: number[]): PotBre
 
   const levels = [...new Set(contenders.map((seat) => bets[seat]))].filter((l) => l > 0).sort((a, b) => a - b);
 
+  // Aucun joueur en lice n'a misé (ex: pot laissé par des joueurs partis) : ils se le partagent.
+  const total = bets.reduce((sum, bet) => sum + bet, 0);
+  if (levels.length === 0 && total > 0) {
+    return { pots: [{ amount: total, eligibleSeats: contenders }], refund };
+  }
+
   let previous = 0;
   const pots = levels.map((level, i) => {
     // Le dernier étage ramasse aussi ce qu'un joueur couché aurait misé au-delà.

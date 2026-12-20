@@ -14,4 +14,5 @@ export const SOCKET_EVENTS = {
   ERROR: "error",
   HAND_RESULT: "hand_result",
   TABLES_UPDATE: "tables_update",
+  TABLE_CLOSED: "table_closed",
 } as const;

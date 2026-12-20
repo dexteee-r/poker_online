@@ -6,6 +6,7 @@ import { LogOut, Activity, ShieldAlert } from "lucide-react";
 import { PlayingCard } from "@/components/poker/PlayingCard";
 import { PlayerSeat } from "@/components/poker/PlayerSeat";
 import { BetControls } from "@/components/poker/BetControls";
+import { getHighestBet } from "@/lib/poker/bets";
 import { usePokerGame } from "@/hooks/usePokerGame";
 import type { Card, Suit } from "@/lib/types/game";
 
@@ -25,7 +26,7 @@ const OPPONENT_POSITIONS = ["top-left", "top-right", "left"] as const;
 export default function GameTablePage() {
   const { tableId } = useParams<{ tableId: string }>();
   const router = useRouter();
-  const { gameState, isConnected, handResult, error, fold, check, call, raise } = usePokerGame(tableId);
+  const { gameState, isConnected, isClosed, handResult, error, fold, check, call, raise } = usePokerGame(tableId);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [betSize, setBetSize] = useState(0);
@@ -40,6 +41,11 @@ export default function GameTablePage() {
       .catch(() => router.push("/login"));
   }, [router]);
 
+  // Plus aucun joueur en jeu : la table n'existe plus côté serveur.
+  useEffect(() => {
+    if (isClosed) router.push("/lobby");
+  }, [isClosed, router]);
+
   // Réinitialise le slider de mise à chaque nouveau tour de mise (ajustement pendant
   // le rendu plutôt qu'un effet, pour éviter un rendu en cascade — cf. doc React).
   const betResetKey = gameState ? `${gameState.phase}:${gameState.minimumRaise}` : null;
@@ -50,7 +56,7 @@ export default function GameTablePage() {
   }
 
   function handleLeave() {
-    router.push("/");
+    router.push("/lobby");
   }
 
   if (!isConnected || !gameState || !userId) {
@@ -69,10 +75,7 @@ export default function GameTablePage() {
   const isBettingPhase = gameState.phase !== "waiting" && gameState.phase !== "showdown";
   const isMyTurn = isBettingPhase && gameState.currentPlayerIndex === heroIndex;
 
-  const highestBet = Math.max(
-    0,
-    ...gameState.players.filter((p) => p.status === "active" || p.status === "all-in").map((p) => p.currentBet)
-  );
+  const highestBet = getHighestBet(gameState.players);
   const callAmount = hero ? Math.max(0, highestBet - hero.currentBet) : 0;
   const livePot = gameState.pot + gameState.players.reduce((sum, p) => sum + p.currentBet, 0);
 

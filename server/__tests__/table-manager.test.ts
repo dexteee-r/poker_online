@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PlayerAction, ServerGameState } from "../../src/lib/types/game";
-import { getHighestBet } from "../../src/lib/poker/game-state";
+import { getHighestBet } from "../../src/lib/poker/bets";
 import {
   addPlayerToTable,
   applyPlayerAction,
   getOrCreateTable,
+  listTables,
   removePlayer,
   startNextHand,
   validatePlayerAction,
@@ -89,6 +90,60 @@ describe("table-manager", () => {
     expect(result?.state.phase).toBe("showdown");
     expect(result?.handResult?.winners.length).toBeGreaterThan(0);
     expect(totalChips(current())).toBe(3000);
+  });
+
+  it("les blinds quittent la table : leurs mises restent à suivre et vont au gagnant", () => {
+    join("a", "b", "c", "d");
+    applyPlayerAction(table, toAct(), { type: "fold" });
+    startNextHand(table);
+    const before = totalChips(current());
+    const blinds = current().players.filter((p) => p.currentBet > 0).map((p) => p.id);
+    expect(blinds).toHaveLength(2);
+    blinds.forEach((id) => removePlayer(table, id));
+
+    expect(validatePlayerAction(table, toAct(), { type: "check" }).valid).toBe(false);
+    applyPlayerAction(table, toAct(), { type: "call" });
+    applyPlayerAction(table, toAct(), { type: "call" });
+    while (current().phase !== "showdown") applyPlayerAction(table, toAct(), { type: "check" });
+    expect(totalChips(current())).toBe(before);
+  });
+
+  it("une action sur une table fermée est refusée sans la recréer", () => {
+    expect(validatePlayerAction(table, "a", { type: "fold" }).valid).toBe(false);
+    expect(listTables().some((t) => t.id === table)).toBe(false);
+  });
+
+  it("parties aléatoires avec des départs et des retours : aucun jeton créé ou perdu", () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    let departures = 0;
+    for (let game = 0; game < 150; game++) {
+      table = `leavers-${game}`;
+      const ids = ["p0", "p1", "p2", "p3", "p4"];
+      join(...ids);
+      for (let step = 0; step < 300; step++) {
+        const state = current();
+        if (random() < 0.06) {
+          removePlayer(table, ids[Math.floor(random() * ids.length)]);
+          departures++;
+        } else if (random() < 0.06 || state.phase === "waiting") {
+          join(ids[Math.floor(random() * ids.length)]);
+        } else if (state.phase === "showdown") {
+          startNextHand(table);
+        } else {
+          const player = state.players[state.currentPlayerIndex];
+          const passive: PlayerAction = { type: getHighestBet(state.players) === player.currentBet ? "check" : "call" };
+          const roll = random();
+          let action = passive;
+          if (roll < 0.08) action = { type: "all-in" };
+          else if (roll < 0.3) action = { type: "raise", amount: state.minimumRaise };
+          if (!validatePlayerAction(table, player.id, action).valid) action = passive;
+          applyPlayerAction(table, player.id, action);
+        }
+        expect(totalChips(current())).toBe(5000);
+      }
+    }
+    expect(departures).toBeGreaterThan(1000);
   });
 
   it.each([2, 3, 6])("parties aléatoires à %i joueurs : aucun plantage, aucun jeton créé ou perdu", (count) => {
