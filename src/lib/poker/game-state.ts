@@ -8,9 +8,11 @@ import type {
 import { createShuffledDeck, dealHoleCards, dealCards } from "./deck";
 import { getBlindsPositions, postBlinds } from "./table";
 import { determineWinners } from "./hand-evaluator";
+import { buildPots } from "./pots";
 
 const isInHand = (p: Player) => p.status === "active" || p.status === "all-in";
-const eligibleForHand = (p: Player) => p.status !== "eliminated";
+/** Peut jouer la prochaine main : toujours à table, et avec des jetons. */
+export const canPlayNextHand = (p: Player) => p.status !== "eliminated" && p.chips > 0;
 
 /**
  * Trouve le prochain joueur avec status "active" à partir d'un index (rotation clockwise).
@@ -23,6 +25,11 @@ export function getNextToAct(players: Player[], fromIndex: number): number {
     if (players[idx].status === "active") return idx;
   }
   throw new Error("No active players to act");
+}
+
+/** Comme `getNextToAct`, mais rend `fallback` quand tout le monde est all-in. */
+function nextToActOr(players: Player[], fromIndex: number, fallback: number): number {
+  return players.some((p) => p.status === "active") ? getNextToAct(players, fromIndex) : fallback;
 }
 
 export function getHighestBet(players: Player[]): number {
@@ -47,12 +54,16 @@ export function isHandOver(state: ServerGameState): boolean {
 /**
  * Vrai si le tour de mise en cours est terminé : tous les joueurs encore à agir
  * ont égalisé la mise la plus haute et ont agi au moins une fois ce tour.
+ * Si un seul joueur peut encore miser (les autres sont all-in), il n'a rien à décider
+ * dès qu'il a égalisé.
  */
 export function isBettingRoundComplete(state: ServerGameState): boolean {
   const toAct = state.players.filter((p) => p.status === "active");
   if (toAct.length === 0) return true;
 
   const highestBet = getHighestBet(state.players);
+  if (toAct.length === 1 && toAct[0].currentBet >= highestBet) return true;
+
   return toAct.every(
     (p) => p.currentBet === highestBet && state.actedThisRound.includes(p.seatIndex)
   );
@@ -60,12 +71,14 @@ export function isBettingRoundComplete(state: ServerGameState): boolean {
 
 /**
  * Démarre une nouvelle main : mélange, distribue les hole cards, poste les blinds,
- * passe en phase "preflop". Les joueurs "eliminated" ne reçoivent pas de cartes.
+ * passe en phase "preflop". Les joueurs partis ou sans jetons sont "eliminated" et ne
+ * reçoivent pas de cartes. Les blinds peuvent mettre un joueur all-in : appeler ensuite
+ * `progressHand` pour régler une main où plus personne n'a de décision à prendre.
  */
 export function startHand(state: ServerGameState): ServerGameState {
-  const eligible = state.players.filter(eligibleForHand);
+  const eligible = state.players.filter(canPlayNextHand);
   if (eligible.length < 2) {
-    throw new Error("Need at least 2 non-eliminated players to start a hand");
+    throw new Error("Need at least 2 players with chips to start a hand");
   }
 
   const deck = createShuffledDeck();
@@ -73,9 +86,9 @@ export function startHand(state: ServerGameState): ServerGameState {
 
   let handIndex = 0;
   const dealtPlayers = state.players.map((p) =>
-    eligibleForHand(p)
+    canPlayNextHand(p)
       ? { ...p, hand: hands[handIndex++], currentBet: 0, status: "active" as const }
-      : { ...p, hand: [], currentBet: 0 }
+      : { ...p, hand: [], currentBet: 0, status: "eliminated" as const }
   );
 
   const withBlinds = postBlinds(dealtPlayers, state.dealerIndex, state.smallBlind, state.bigBlind);
@@ -88,10 +101,11 @@ export function startHand(state: ServerGameState): ServerGameState {
     communityCards: [],
     pot: 0,
     phase: "preflop",
-    currentPlayerIndex: getNextToAct(withBlinds, bigBlindIndex),
+    currentPlayerIndex: nextToActOr(withBlinds, bigBlindIndex, bigBlindIndex),
     lastRaiseAmount: state.bigBlind,
     lastAggressorIndex: bigBlindIndex,
     actedThisRound: [],
+    committed: [],
   });
 }
 
@@ -140,6 +154,7 @@ export function advancePhase(state: ServerGameState): ServerGameState {
     lastRaiseAmount: state.bigBlind,
     lastAggressorIndex: -1,
     actedThisRound: [],
+    committed: totalContributions(state),
   };
 
   if (phase === "showdown") {
@@ -148,12 +163,17 @@ export function advancePhase(state: ServerGameState): ServerGameState {
 
   return withMinimumRaise({
     ...nextState,
-    currentPlayerIndex: getNextToAct(players, state.dealerIndex),
+    currentPlayerIndex: nextToActOr(players, state.dealerIndex, state.currentPlayerIndex),
   });
 }
 
+/** Mise totale de chaque siège depuis le début de la main, rue en cours comprise. */
+function totalContributions(state: ServerGameState): number[] {
+  return state.players.map((p, i) => (state.committed[i] ?? 0) + p.currentBet);
+}
+
 /**
- * Règle la main en phase "showdown" : distribue le pot au(x) gagnant(s).
+ * Règle la main en phase "showdown" : distribue le pot (et les side pots) au(x) gagnant(s).
  * Gère à la fois le vrai showdown (évaluation des mains) et la victoire par fold
  * (un seul joueur restant, pas de révélation nécessaire).
  */
@@ -175,19 +195,59 @@ export function resolveShowdown(state: ServerGameState): { state: ServerGameStat
     return { state: { ...state, players: finalPlayers, pot: 0, phase: "showdown" }, result };
   }
 
-  const result = determineWinners(contenders, state.communityCards, pot);
-  const finalPlayers = players.map((p) => {
-    const won = result.winners.find((w) => w.playerId === p.id);
-    return won ? { ...p, chips: p.chips + won.amountWon } : p;
-  });
+  const contenderSeats = players.flatMap((p, i) => (isInHand(p) ? [i] : []));
+  const { pots, refund } = buildPots(totalContributions(state), contenderSeats);
+  // Premier siège servi après le dealer : c'est lui qui reçoit les jetons indivisibles.
+  const distanceFromDealer = (seat: number) =>
+    (seat - state.dealerIndex - 1 + players.length) % players.length;
 
-  return { state: { ...state, players: finalPlayers, pot: 0, phase: "showdown" }, result };
+  const winners = new Map<string, HandResult["winners"][number]>();
+  for (const { amount, eligibleSeats } of pots) {
+    const bySeatOrder = [...eligibleSeats].sort((a, b) => distanceFromDealer(a) - distanceFromDealer(b));
+    const potWinners = determineWinners(bySeatOrder.map((s) => players[s]), state.communityCards, amount).winners;
+    const oddChips = amount - potWinners.reduce((sum, w) => sum + w.amountWon, 0);
+
+    potWinners.forEach((w, i) => {
+      const alreadyWon = winners.get(w.playerId)?.amountWon ?? 0;
+      winners.set(w.playerId, { ...w, amountWon: alreadyWon + w.amountWon + (i === 0 ? oddChips : 0) });
+    });
+  }
+
+  const finalPlayers = players.map((p, seat) => ({
+    ...p,
+    chips: p.chips + (winners.get(p.id)?.amountWon ?? 0) + (refund?.seat === seat ? refund.amount : 0),
+  }));
+  const { revealedHands } = determineWinners(contenders, state.communityCards, pot);
+
+  return {
+    state: { ...state, players: finalPlayers, pot: 0, phase: "showdown" },
+    result: { winners: [...winners.values()], revealedHands },
+  };
+}
+
+/**
+ * Fait avancer la main tant que personne n'a de décision à prendre : rue suivante si le
+ * tour de mise est fini, cartes communes jusqu'au bout si tout le monde est all-in,
+ * puis règlement. Rend l'état tel quel si un joueur doit encore parler.
+ */
+export function progressHand(state: ServerGameState): ApplyActionResult {
+  let current = state;
+  while (!isHandOver(current) && current.phase !== "showdown") {
+    if (!isBettingRoundComplete(current)) return { state: current };
+    current = advancePhase(current);
+  }
+  const { state: finalState, result } = resolveShowdown(current);
+  return { state: finalState, handResult: result };
 }
 
 /**
  * Valide qu'une action est légale pour le joueur dont c'est le tour, sans muter l'état.
  */
 export function validateAction(state: ServerGameState, playerId: string, action: PlayerAction): ActionResult {
+  // L'action vient du réseau : le type TypeScript ne garantit rien à l'exécution.
+  if (typeof action !== "object" || action === null) {
+    return { valid: false, error: "Invalid action" };
+  }
   if (state.phase === "waiting" || state.phase === "showdown") {
     return { valid: false, error: "No betting round in progress" };
   }
@@ -228,6 +288,9 @@ export function validateAction(state: ServerGameState, playerId: string, action:
         : { valid: true };
 
     case "raise": {
+      if (!Number.isSafeInteger(action.amount)) {
+        return { valid: false, error: "Raise must be a whole number" };
+      }
       const minRaiseTo = highestBet + state.lastRaiseAmount;
       const maxRaiseTo = player.currentBet + player.chips;
       if (action.amount <= highestBet) {
@@ -242,6 +305,9 @@ export function validateAction(state: ServerGameState, playerId: string, action:
       }
       return { valid: true };
     }
+
+    default:
+      return { valid: false, error: "Unknown action" };
   }
 }
 
@@ -292,7 +358,8 @@ export function applyAction(state: ServerGameState, playerId: string, action: Pl
     case "raise": {
       const additional = action.amount - player.currentBet;
       const newChips = player.chips - additional;
-      lastRaiseAmount = action.amount - highestBet;
+      // Un all-in trop court ne doit pas abaisser la relance minimum suivante.
+      lastRaiseAmount = Math.max(lastRaiseAmount, action.amount - highestBet);
       lastAggressorIndex = playerIndex;
       players[playerIndex] = {
         ...player,
@@ -321,19 +388,8 @@ export function applyAction(state: ServerGameState, playerId: string, action: Pl
     actedThisRound: [...state.actedThisRound, playerIndex],
   };
 
-  if (isHandOver(nextState)) {
-    const { state: finalState, result } = resolveShowdown(nextState);
-    return { state: finalState, handResult: result };
-  }
-
-  if (isBettingRoundComplete(nextState)) {
-    const advanced = advancePhase(nextState);
-    if (advanced.phase === "showdown") {
-      const { state: finalState, result } = resolveShowdown(advanced);
-      return { state: finalState, handResult: result };
-    }
-    return { state: advanced };
-  }
+  const progressed = progressHand(nextState);
+  if (progressed.handResult || progressed.state !== nextState) return progressed;
 
   return {
     state: withMinimumRaise({

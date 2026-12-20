@@ -3,6 +3,7 @@ import { verifyToken } from "../src/lib/auth/jwt";
 import { getHighestBet } from "../src/lib/poker/game-state";
 import { SOCKET_EVENTS } from "../src/lib/socket/events";
 import type { GameState, PlayerAction, ServerGameState } from "../src/lib/types/game";
+import type { ApplyActionResult } from "../src/lib/poker/game-state";
 import {
   addPlayerToTable,
   applyPlayerAction,
@@ -62,8 +63,20 @@ async function broadcastTableState(io: Server, tableId: string, state: ServerGam
 function scheduleNextHand(io: Server, tableId: string): void {
   setTimeout(() => {
     const next = startNextHand(tableId);
-    if (next) void broadcastTableState(io, tableId, next);
+    if (next) void publishOutcome(io, tableId, next);
   }, NEXT_HAND_DELAY_MS);
+}
+
+/**
+ * Diffuse le résultat d'un changement d'état : nouvel état filtré (WS-2 / SEC-1), puis
+ * résultat de la main s'il y en a un (WS-6), et programmation de la main suivante.
+ */
+async function publishOutcome(io: Server, tableId: string, outcome: ApplyActionResult): Promise<void> {
+  await broadcastTableState(io, tableId, outcome.state);
+  if (outcome.handResult) {
+    io.to(`table:${tableId}`).emit(SOCKET_EVENTS.HAND_RESULT, outcome.handResult);
+    scheduleNextHand(io, tableId);
+  }
 }
 
 function clearTurnTimer(tableId: string): void {
@@ -107,15 +120,7 @@ async function handleTurnTimeout(io: Server, tableId: string, expectedPlayerId: 
   const toCall = getHighestBet(state.players) - actingPlayer.currentBet;
   const action: PlayerAction = toCall > 0 ? { type: "fold" } : { type: "check" };
 
-  const { state: nextState, handResult } = applyPlayerAction(tableId, actingPlayer.id, action);
-  await broadcastTableState(io, tableId, nextState);
-
-  if (handResult) {
-    io.to(`table:${tableId}`).emit(SOCKET_EVENTS.HAND_RESULT, handResult);
-  }
-  if (nextState.phase === "showdown") {
-    scheduleNextHand(io, tableId);
-  }
+  await publishOutcome(io, tableId, applyPlayerAction(tableId, actingPlayer.id, action));
 }
 
 async function handleLeave(io: Server, socket: Socket): Promise<void> {
@@ -126,15 +131,8 @@ async function handleLeave(io: Server, socket: Socket): Promise<void> {
   const outcome = removePlayer(tableId, userId);
   if (!outcome) return;
 
-  await broadcastTableState(io, tableId, outcome.state);
+  await publishOutcome(io, tableId, outcome);
   socket.to(`table:${tableId}`).emit(SOCKET_EVENTS.PLAYER_LEFT, { playerId: userId });
-
-  if (outcome.handResult) {
-    io.to(`table:${tableId}`).emit(SOCKET_EVENTS.HAND_RESULT, outcome.handResult);
-  }
-  if (outcome.state.phase === "showdown") {
-    scheduleNextHand(io, tableId);
-  }
 }
 
 export function registerSocketHandlers(io: Server): void {
@@ -152,20 +150,22 @@ export function registerSocketHandlers(io: Server): void {
   });
 
   io.on("connection", (socket: Socket) => {
-    socket.on(SOCKET_EVENTS.JOIN_TABLE, async ({ tableId }: { tableId: string }) => {
-      if (!tableId) return;
+    socket.on(SOCKET_EVENTS.JOIN_TABLE, async (payload?: { tableId?: unknown }) => {
+      const tableId = payload?.tableId;
+      if (typeof tableId !== "string" || !tableId) return;
       const room = `table:${tableId}`;
       socket.data.tableId = tableId;
       await socket.join(room);
 
-      const state = addPlayerToTable(tableId, socket.data.userId as string, socket.data.userName as string);
-      await broadcastTableState(io, tableId, state);
+      await publishOutcome(
+        io,
+        tableId,
+        addPlayerToTable(tableId, socket.data.userId as string, socket.data.userName as string)
+      );
       socket.to(room).emit(SOCKET_EVENTS.PLAYER_JOINED, {
         playerId: socket.data.userId,
         name: socket.data.userName,
       });
-
-      if (state.phase === "showdown") scheduleNextHand(io, tableId);
     });
 
     // WS-3 : réception d'une action joueur -> validation/application via game-state.ts.
@@ -180,18 +180,7 @@ export function registerSocketHandlers(io: Server): void {
         return;
       }
 
-      const { state: nextState, handResult } = applyPlayerAction(tableId, userId, action);
-      // WS-2 / SEC-1 : rebroadcast l'état filtré à toute la table.
-      await broadcastTableState(io, tableId, nextState);
-
-      // WS-6 : résultat de main (showdown ou victoire par fold).
-      if (handResult) {
-        io.to(`table:${tableId}`).emit(SOCKET_EVENTS.HAND_RESULT, handResult);
-      }
-
-      if (nextState.phase === "showdown") {
-        scheduleNextHand(io, tableId);
-      }
+      await publishOutcome(io, tableId, applyPlayerAction(tableId, userId, action));
     });
 
     // LOBBY-1 : instantané des tables ouvertes (pas de flux live, le client redemande au besoin).

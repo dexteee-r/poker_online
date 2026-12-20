@@ -43,6 +43,7 @@ function makeState(overrides: Partial<ServerGameState> = {}): ServerGameState {
     lastRaiseAmount: 20,
     lastAggressorIndex: -1,
     actedThisRound: [],
+    committed: [],
     ...overrides,
   };
 }

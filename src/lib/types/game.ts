@@ -70,6 +70,7 @@ export interface ServerGameState extends GameState {
   lastRaiseAmount: number;
   lastAggressorIndex: number;
   actedThisRound: number[];  // indices des joueurs qui ont agi ce tour de mise
+  committed: number[];       // mise de chaque siège sur les rues précédentes (pour les side pots)
 }
 
 // Résultat d'une main pour le showdown

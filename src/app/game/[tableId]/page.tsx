@@ -76,11 +76,6 @@ export default function GameTablePage() {
   const callAmount = hero ? Math.max(0, highestBet - hero.currentBet) : 0;
   const livePot = gameState.pot + gameState.players.reduce((sum, p) => sum + p.currentBet, 0);
 
-  const winnerNames =
-    handResult?.winners
-      .map((w) => gameState.players.find((p) => p.id === w.playerId)?.name ?? "?")
-      .join(", ") ?? "";
-
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100 p-2 md:p-6 flex flex-col gap-4 md:gap-6 font-sans selection:bg-emerald-500/30 overflow-hidden relative">
       {/* Background Ambient Glow */}
@@ -117,7 +112,12 @@ export default function GameTablePage() {
 
           {gameState.phase === "showdown" && handResult && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-zinc-900/90 border border-emerald-500/30 rounded-2xl px-6 py-3 text-center z-30">
-              <p className="text-emerald-400 font-bold uppercase tracking-wider text-sm">{winnerNames} remporte ${handResult.winners[0]?.amountWon}</p>
+              {/* Avec des side pots, chaque gagnant peut remporter un montant différent. */}
+              {handResult.winners.map((w) => (
+                <p key={w.playerId} className="text-emerald-400 font-bold uppercase tracking-wider text-sm">
+                  {gameState.players.find((p) => p.id === w.playerId)?.name ?? "?"} remporte ${w.amountWon}
+                </p>
+              ))}
             </div>
           )}
 

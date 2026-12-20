@@ -1,14 +1,13 @@
-import type { HandResult, Player, ServerGameState, TableSummary } from "../src/lib/types/game";
+import type { Player, ServerGameState, TableSummary } from "../src/lib/types/game";
 import { getNextDealerIndex } from "../src/lib/poker/table";
 import {
-  advancePhase,
   applyAction,
+  canPlayNextHand,
   getNextToAct,
-  isBettingRoundComplete,
-  isHandOver,
-  resolveShowdown,
+  progressHand,
   startHand,
   validateAction,
+  type ApplyActionResult,
 } from "../src/lib/poker/game-state";
 import type { PlayerAction, ActionResult } from "../src/lib/types/game";
 
@@ -36,6 +35,7 @@ function createTable(tableId: string): ServerGameState {
     lastRaiseAmount: BIG_BLIND,
     lastAggressorIndex: -1,
     actedThisRound: [],
+    committed: [],
   };
 }
 
@@ -63,15 +63,39 @@ export function listTables(): TableSummary[] {
   }));
 }
 
-function eligibleCount(state: ServerGameState): number {
-  return state.players.filter((p) => p.status !== "eliminated").length;
+/**
+ * Lance une main si au moins 2 joueurs ont des jetons, sinon remet la table en attente
+ * (elle repartira au prochain joueur qui s'assoit).
+ */
+function dealOrWait(state: ServerGameState, rotateDealer: boolean): ApplyActionResult {
+  // Les statuts de la main précédente (ex: "folded") sont encore en place : on les remet
+  // à zéro avant de chercher un dealer et des blinds valides.
+  const players = state.players.map((p) => ({
+    ...p,
+    status: canPlayNextHand(p) ? ("active" as const) : ("eliminated" as const),
+  }));
+
+  if (players.filter(canPlayNextHand).length < 2) {
+    return {
+      state: {
+        ...state,
+        phase: "waiting",
+        communityCards: [],
+        players: players.map((p) => ({ ...p, hand: [], currentBet: 0 })),
+      },
+    };
+  }
+
+  const keepDealer = !rotateDealer && players[state.dealerIndex]?.status === "active";
+  const dealerIndex = keepDealer ? state.dealerIndex : getNextDealerIndex(state.dealerIndex, players);
+  return progressHand(startHand({ ...state, players, dealerIndex }));
 }
 
 /**
  * Assoit un joueur à la table (ou le retrouve s'il est déjà assis). Démarre
  * automatiquement la première main quand on passe à 2+ joueurs éligibles.
  */
-export function addPlayerToTable(tableId: string, playerId: string, name: string): ServerGameState {
+export function addPlayerToTable(tableId: string, playerId: string, name: string): ApplyActionResult {
   let state = getOrCreateTable(tableId);
 
   const alreadySeated = state.players.some((p) => p.id === playerId);
@@ -88,32 +112,22 @@ export function addPlayerToTable(tableId: string, playerId: string, name: string
     state = { ...state, players: [...state.players, newPlayer] };
   }
 
-  if (state.phase === "waiting" && eligibleCount(state) >= 2) {
-    state = startHand(state);
-  }
-
-  setTable(tableId, state);
-  return state;
+  const outcome = state.phase === "waiting" ? dealOrWait(state, false) : { state };
+  setTable(tableId, outcome.state);
+  return outcome;
 }
 
 /**
- * Démarre la main suivante avec rotation du dealer. No-op s'il reste <2 joueurs éligibles.
+ * Démarre la main suivante avec rotation du dealer. Rend null si la main précédente n'est
+ * pas terminée : un double appel ne doit jamais écraser une main en cours.
  */
-export function startNextHand(tableId: string): ServerGameState | null {
+export function startNextHand(tableId: string): ApplyActionResult | null {
   const state = tables.get(tableId);
-  if (!state) return null;
-  if (eligibleCount(state) < 2) return state;
+  if (state?.phase !== "showdown") return null;
 
-  // startHand remet lui-même les joueurs éligibles à "active", mais getNextDealerIndex
-  // a besoin que ce soit déjà le cas pour trouver un dealer valide (les statuts de la
-  // main précédente, ex: "folded", sont encore en place à ce stade).
-  const resetPlayers = state.players.map((p) =>
-    p.status !== "eliminated" ? { ...p, status: "active" as const } : p
-  );
-  const dealerIndex = getNextDealerIndex(state.dealerIndex, resetPlayers);
-  const next = startHand({ ...state, players: resetPlayers, dealerIndex });
-  setTable(tableId, next);
-  return next;
+  const outcome = dealOrWait(state, true);
+  setTable(tableId, outcome.state);
+  return outcome;
 }
 
 export function validatePlayerAction(tableId: string, playerId: string, action: PlayerAction): ActionResult {
@@ -121,11 +135,7 @@ export function validatePlayerAction(tableId: string, playerId: string, action: 
   return validateAction(state, playerId, action);
 }
 
-export function applyPlayerAction(
-  tableId: string,
-  playerId: string,
-  action: PlayerAction
-): { state: ServerGameState; handResult?: HandResult } {
+export function applyPlayerAction(tableId: string, playerId: string, action: PlayerAction): ApplyActionResult {
   const state = getOrCreateTable(tableId);
   const { state: nextState, handResult } = applyAction(state, playerId, action);
   setTable(tableId, nextState);
@@ -137,10 +147,7 @@ export function applyPlayerAction(
  * la main en cours, on le force au statut "eliminated" et on referme le tour de mise
  * si besoin — sans passer par validateAction (une déconnexion n'attend pas son tour).
  */
-export function removePlayer(
-  tableId: string,
-  playerId: string
-): { state: ServerGameState; handResult?: HandResult } | null {
+export function removePlayer(tableId: string, playerId: string): ApplyActionResult | null {
   const state = tables.get(tableId);
   if (!state) return null;
 
@@ -152,30 +159,19 @@ export function removePlayer(
   const players = state.players.map((p, i) =>
     i === playerIndex ? { ...p, status: "eliminated" as const } : p
   );
-  let next: ServerGameState = { ...state, players };
+  const next: ServerGameState = { ...state, players };
 
   if (!wasInHand || state.phase === "waiting" || state.phase === "showdown") {
     setTable(tableId, next);
     return { state: next };
   }
 
-  if (isHandOver(next)) {
-    const { state: resolved, result } = resolveShowdown(next);
-    setTable(tableId, resolved);
-    return { state: resolved, handResult: result };
+  const outcome = progressHand(next);
+  // Personne d'autre n'est concerné : on passe seulement la parole si c'était son tour.
+  if (outcome.state === next && next.currentPlayerIndex === playerIndex) {
+    outcome.state = { ...next, currentPlayerIndex: getNextToAct(next.players, playerIndex) };
   }
 
-  if (isBettingRoundComplete(next)) {
-    next = advancePhase(next);
-    if (next.phase === "showdown") {
-      const { state: resolved, result } = resolveShowdown(next);
-      setTable(tableId, resolved);
-      return { state: resolved, handResult: result };
-    }
-  } else if (next.currentPlayerIndex === playerIndex) {
-    next = { ...next, currentPlayerIndex: getNextToAct(next.players, playerIndex) };
-  }
-
-  setTable(tableId, next);
-  return { state: next };
+  setTable(tableId, outcome.state);
+  return outcome;
 }
