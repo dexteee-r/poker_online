@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# The High Roller
 
-## Getting Started
+Texas Hold'em en ligne entre amis, sur invitation. De 2 à 6 joueurs par table, jetons fictifs.
 
-First, run the development server:
+Next.js 16, TypeScript, Tailwind 4, Socket.io, Prisma 7 et SQLite. Node.js 20.9 ou plus récent.
+
+## Développer
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env        # puis remplir le fichier
+npx prisma migrate deploy   # crée ou met à jour la base
+npx prisma generate
+npm run db:seed             # crée le compte admin et affiche son mot de passe une seule fois
+npm run dev                 # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Tests : `npx vitest run`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Mettre en ligne
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Installer et compiler, avec un `.env` rempli (chaque réglage est expliqué dans `.env.example`) :
 
-## Learn More
+   ```bash
+   npm ci                      # sans --omit=dev : le serveur a besoin de tsx
+   npx prisma migrate deploy
+   npx prisma generate
+   npm run db:seed             # la première fois seulement
+   npm run build
+   npm start
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+2. **HTTPS obligatoire.** Le cookie de session est réservé aux pages sécurisées : en HTTP simple, la connexion échoue sans message d'erreur (sauf sur `localhost`).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. **Derrière un proxy** (nginx, Caddy...) :
+   - régler `TRUSTED_PROXIES=1`, sinon tous les joueurs partagent la même limite de tentatives de connexion ;
+   - laisser passer les WebSockets. Caddy le fait seul. Avec nginx :
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+     ```nginx
+     location / {
+         proxy_pass http://127.0.0.1:3000;
+         proxy_http_version 1.1;
+         proxy_set_header Upgrade $http_upgrade;
+         proxy_set_header Connection "upgrade";
+         proxy_set_header Host $host;
+         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+     }
+     ```
 
-## Deploy on Vercel
+   - ne pas exposer le port 3000 directement sur Internet.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+4. **Un seul processus.** Les tables vivent en mémoire : pas de mode cluster. Au redémarrage, les parties en cours sont annulées et les mises remboursées.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+5. **Sauvegarder** le fichier de base de données indiqué par `DATABASE_URL`.
+
+Le serveur refuse de démarrer en production si `JWT_SECRET` est absent ou trop court, ou si un admin a encore l'ancien mot de passe par défaut.
+
+## Commandes utiles
+
+| Commande | Effet |
+|---|---|
+| `npm run set-password -- joueur@exemple.com` | Donne un nouveau mot de passe au compte et l'affiche |
+| `npx prisma studio` | Parcourir la base de données |
