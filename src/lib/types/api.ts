@@ -46,3 +46,9 @@ export interface LoginResponse {
     name: string;
   };
 }
+
+/** Code d'invitation encore utilisable (page admin). */
+export interface Invite {
+  token: string;
+  expiresAt: string;
+}

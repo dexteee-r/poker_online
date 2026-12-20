@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  User, Shield, Activity, Wallet,
+  User, Shield, Activity, Wallet, KeyRound,
   History, LogOut, AlertTriangle,
   Coins, Crosshair, Zap, Loader2, PlayCircle,
 } from "lucide-react";
@@ -38,6 +38,14 @@ function OverviewGrid({ user, summary }: { user: AuthUser; summary: PlayerSummar
             {user.role}
           </span>
         </div>
+        {user.role === "admin" && (
+          <Link
+            href="/admin"
+            className="mt-4 flex items-center justify-center gap-2 py-3 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 rounded-xl text-xs font-bold uppercase tracking-widest text-rose-400 transition-colors"
+          >
+            <KeyRound size={14} /> Invitations et jetons
+          </Link>
+        )}
       </GlassCard>
 
       {/* Bankroll */}
