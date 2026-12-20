@@ -1,21 +1,8 @@
-import type { Card, Rank, HandRank, HandEvaluation, HandResult, Player } from "../types/game";
+import type { Card, Rank, HandEvaluation, HandResult, Player } from "../types/game";
 
 const RANK_VALUES: Record<Rank, number> = {
   "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8,
   "9": 9, "10": 10, "J": 11, "Q": 12, "K": 13, "A": 14,
-};
-
-const HAND_RANK_VALUES: Record<HandRank, number> = {
-  high_card: 1,
-  one_pair: 2,
-  two_pair: 3,
-  three_of_a_kind: 4,
-  straight: 5,
-  flush: 6,
-  full_house: 7,
-  four_of_a_kind: 8,
-  straight_flush: 9,
-  royal_flush: 10,
 };
 
 const RANK_NAMES: Record<number, string> = {

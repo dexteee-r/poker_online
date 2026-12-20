@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, KeyRound, ArrowRight, AlertTriangle, Fingerprint, Ticket, Shield, Loader2 } from "lucide-react";
 import { GlassInput } from "@/components/ui/GlassInput";
@@ -63,9 +64,9 @@ export default function AuthPage() {
 
       {/* Back */}
       <div className="absolute top-8 left-8 z-20">
-        <a href="/" className="text-zinc-500 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors flex items-center gap-2">
+        <Link href="/" className="text-zinc-500 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors flex items-center gap-2">
           <ArrowRight size={14} className="rotate-180" /> Return
-        </a>
+        </Link>
       </div>
 
       <main className="relative z-10 w-full max-w-md">

@@ -1,6 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import { verifyToken } from "../src/lib/auth/jwt";
-import { getHighestBet } from "../src/lib/poker/bets";
+import { getBetToMatch } from "../src/lib/poker/bets";
 import { SOCKET_EVENTS } from "../src/lib/socket/events";
 import type { GameOutcome, GameState, JoinRejection, PlayerAction, ServerGameState } from "../src/lib/types/game";
 import type { ApplyActionResult } from "../src/lib/poker/game-state";
@@ -144,7 +144,7 @@ async function handleTurnTimeout(io: Server, tableId: string, expectedPlayerId: 
   const actingPlayer = state.players[state.currentPlayerIndex];
   if (!actingPlayer || actingPlayer.id !== expectedPlayerId) return; // état déjà passé à autre chose
 
-  const toCall = getHighestBet(state.players) - actingPlayer.currentBet;
+  const toCall = getBetToMatch(state) - actingPlayer.currentBet;
   const action: PlayerAction = toCall > 0 ? { type: "fold" } : { type: "check" };
 
   await publishOutcome(io, tableId, applyPlayerAction(tableId, actingPlayer.id, action));

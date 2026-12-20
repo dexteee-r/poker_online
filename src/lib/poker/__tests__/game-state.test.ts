@@ -315,7 +315,7 @@ describe("applyAction", () => {
   });
 
   it("raise : met à jour lastRaiseAmount et rend la main au joueur suivant", () => {
-    const state = makeState();
+    const state = makeState({ phase: "flop" }); // aucune mise en cours : impossible avant le flop
     const { state: next } = applyAction(state, "1", { type: "raise", amount: 60 });
     expect(next.players[0].currentBet).toBe(60);
     expect(next.lastRaiseAmount).toBe(60); // 60 - highestBet(0)

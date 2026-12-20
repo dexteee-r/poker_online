@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { applyAction, progressHand, resolveShowdown, startHand, validateAction } from "../game-state";
+import { getBetToMatch, getRaiseLimits } from "../bets";
 import type { Card, Player, PlayerAction, ServerGameState } from "../../types/game";
 
 const c = (rank: Card["rank"], suit: Card["suit"]): Card => ({ rank, suit });
@@ -66,6 +67,41 @@ describe("all-in suivi (BUG-01)", () => {
   it("un all-in trop court ne réduit pas la relance minimum suivante", () => {
     const state = makeState([seat(0, { chips: 110 }), seat(1, { currentBet: 100, chips: 900 }), seat(2)], { lastRaiseAmount: 80 });
     expect(applyAction(state, "p0", { type: "raise", amount: 110 }).state.lastRaiseAmount).toBe(80);
+  });
+});
+
+describe("grosse blind trop courte (BUG-20)", () => {
+  // Dealer p0, petite blind p1 (10), grosse blind p2 qui n'a que 5 jetons.
+  const deal = (dealerChips = 1000) => startHand(makeState([seat(0, { chips: dealerChips }), seat(1), seat(2, { chips: 5 })]));
+
+  it("les autres suivent quand même 20, et relancent à 40 au moins", () => {
+    const start = deal();
+    expect(start.minimumRaise).toBe(40);
+    expect(validateAction(start, "p0", { type: "raise", amount: 39 }).valid).toBe(false);
+
+    const called = applyAction(start, "p0", { type: "call" }).state;
+    expect(called.players[0].currentBet).toBe(20);
+    expect(validateAction(called, "p1", { type: "check" }).valid).toBe(false);
+
+    const flop = applyAction(called, "p1", { type: "call" }).state;
+    expect(flop).toMatchObject({ phase: "flop", pot: 45 });
+    expect(getBetToMatch(flop)).toBe(0);
+  });
+
+  it("un tapis sous la blind ne peut que suivre, et l'écran est d'accord avec le serveur", () => {
+    const start = deal(15);
+    expect(getRaiseLimits(start.players[0], start)).toBeNull();
+    expect(validateAction(start, "p0", { type: "raise", amount: 15 }).valid).toBe(false);
+    const after = applyAction(start, "p0", { type: "call" }).state;
+    // p1 est seul face à deux tapis : il complète à 15, pas à 20.
+    expect(after).toMatchObject({ phase: "preflop", currentPlayerIndex: 1 });
+    expect(getBetToMatch(after)).toBe(15);
+  });
+
+  it("à deux joueurs, la petite blind couvre déjà : rien à compléter", () => {
+    const { state, handResult } = progressHand(startHand(makeState([seat(0), seat(1, { chips: 5 })])));
+    expect(handResult).toBeDefined();
+    expect(totalChips(state)).toBe(1005);
   });
 });
 

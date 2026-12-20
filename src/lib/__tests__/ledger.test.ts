@@ -1,30 +1,9 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import Database from "better-sqlite3";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { PrismaClient } from "../../../generated/prisma/client";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { cancelGame, cancelInterruptedGames, getPlayerSummary, openGame, rechargePlayer, settleGame } from "../ledger";
+import { createTestDb } from "./test-db";
 
-// Vraie base SQLite temporaire, construite avec les vraies migrations.
-const dir = mkdtempSync(path.join(tmpdir(), "poker-ledger-"));
-const file = path.join(dir, "test.db");
-let db: PrismaClient;
-
-beforeAll(() => {
-  const raw = new Database(file);
-  const migrations = path.resolve("prisma/migrations");
-  for (const name of readdirSync(migrations).sort()) {
-    if (!name.endsWith(".toml")) raw.exec(readFileSync(path.join(migrations, name, "migration.sql"), "utf8"));
-  }
-  raw.close();
-  db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: `file:${file.replace(/\\/g, "/")}` }) });
-});
-afterAll(async () => {
-  await db.$disconnect();
-  rmSync(dir, { recursive: true, force: true });
-});
+const { db, cleanup } = createTestDb();
+afterAll(cleanup);
 
 const chipsOf = async (id: string) => (await db.user.findUniqueOrThrow({ where: { id } })).chips;
 beforeEach(async () => {

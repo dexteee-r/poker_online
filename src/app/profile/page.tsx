@@ -4,14 +4,12 @@ import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  User, Shield, Activity, Wallet, KeyRound,
-  History, LogOut, Smartphone, Monitor, AlertTriangle,
-  Coins, Crosshair, Zap, Fingerprint, Loader2, PlayCircle,
+  User, Shield, Activity, Wallet,
+  History, LogOut, AlertTriangle,
+  Coins, Crosshair, Zap, Loader2, PlayCircle,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { NavPill } from "@/components/ui/NavPill";
-import { StatBar } from "@/components/ui/StatBar";
-import { MOCK_USER } from "@/lib/mock-data";
 import type { AuthUser, PlayerSummary } from "@/lib/types/api";
 
 function OverviewGrid({ user, summary }: { user: AuthUser; summary: PlayerSummary | null }) {
@@ -60,14 +58,14 @@ function OverviewGrid({ user, summary }: { user: AuthUser; summary: PlayerSummar
         </Link>
       </GlassCard>
 
-      {/* HUD Stats */}
-      <GlassCard className="md:col-span-6">
+      {/* Bilan */}
+      <GlassCard className="md:col-span-12">
         <div className="flex items-center gap-3 mb-8">
           <Crosshair className="text-rose-500" size={20} />
-          <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Tactical HUD (Stats)</span>
+          <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Bilan des parties</span>
         </div>
 
-        <div className="grid grid-cols-3 gap-6 mb-8">
+        <div className="grid grid-cols-3 gap-6">
           {[
             { label: "Victoires", value: summary?.wins, color: "text-emerald-400" },
             { label: "Défaites", value: summary?.losses, color: "text-rose-400" },
@@ -80,51 +78,6 @@ function OverviewGrid({ user, summary }: { user: AuthUser; summary: PlayerSummar
           ))}
         </div>
 
-        <div className="space-y-6">
-          <StatBar label="VPIP (Voluntarily Put in Pot)" value={MOCK_USER.stats.vpip} max={100} colorClass="bg-blue-500" />
-          <StatBar label="PFR (Preflop Raise)" value={MOCK_USER.stats.pfr} max={100} colorClass="bg-rose-500" />
-          <StatBar label="3-Bet" value={MOCK_USER.stats.threeBet} max={30} colorClass="bg-amber-500" />
-        </div>
-      </GlassCard>
-
-      {/* Security */}
-      <GlassCard className="md:col-span-6 flex flex-col justify-between">
-        <div>
-          <div className="flex justify-between items-start mb-8">
-            <div className="flex items-center gap-3">
-              <Fingerprint className="text-blue-500" size={20} />
-              <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Cyber Sec Panel</span>
-            </div>
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          </div>
-
-          <div className="space-y-3">
-            {MOCK_USER.sessions.map((session) => (
-              <div key={session.id} className="p-3 rounded-xl bg-zinc-950/50 border border-white/5 flex justify-between items-center group">
-                <div className="flex items-center gap-3">
-                  {session.device.includes("iPhone") ? <Smartphone size={16} className="text-zinc-500" /> : <Monitor size={16} className="text-zinc-500" />}
-                  <div>
-                    <div className="text-xs font-bold text-zinc-300">{session.device}</div>
-                    <div className="text-[10px] font-mono text-zinc-600">{session.ip} &bull; {session.location}</div>
-                  </div>
-                </div>
-                {session.active ? (
-                  <span className="text-[9px] uppercase tracking-wider text-emerald-500 font-bold bg-emerald-500/10 px-2 py-1 rounded">Active Node</span>
-                ) : (
-                  <button className="text-[9px] uppercase tracking-wider text-rose-500 font-bold opacity-0 group-hover:opacity-100 transition-opacity border border-rose-500/30 px-2 py-1 rounded hover:bg-rose-500/10">
-                    Kill Session
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-6 pt-6 border-t border-white/5">
-          <button className="w-full py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest text-zinc-300 transition-colors flex items-center justify-center gap-2">
-            <KeyRound size={14} /> Manage Encryption (2FA)
-          </button>
-        </div>
       </GlassCard>
     </div>
   );

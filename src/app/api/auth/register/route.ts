@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { hashPassword } from "@/lib/auth/password";
+import { registerPlayer, type RegistrationRefusal } from "@/lib/auth/registration";
 import { createSession } from "@/lib/auth/session";
 import { checkRateLimit, getRequestIp } from "@/lib/auth/rate-limit";
+
+const REFUSALS: Record<RegistrationRefusal, { error: string; status: number }> = {
+  invalid_invite: { error: "Token d'invitation invalide ou expiré.", status: 400 },
+  email_taken: { error: "Cet email est déjà utilisé.", status: 409 },
+};
 
 export async function POST(request: Request) {
   const { allowed } = checkRateLimit(`register:${getRequestIp(request)}`);
@@ -24,11 +29,14 @@ export async function POST(request: Request) {
   const { email, password, confirmPassword, inviteToken, name } = body;
 
   // Validation
-  if (!email || !password || !confirmPassword || !inviteToken) {
+  if (![email, password, confirmPassword, inviteToken].every((v) => typeof v === "string" && v !== "")) {
     return NextResponse.json(
       { success: false, error: "Tous les champs sont requis." },
       { status: 400 }
     );
+  }
+  if (name != null && typeof name !== "string") {
+    return NextResponse.json({ success: false, error: "Nom invalide." }, { status: 400 });
   }
 
   if (password !== confirmPassword) {
@@ -45,42 +53,12 @@ export async function POST(request: Request) {
     );
   }
 
-  // Check invite token
-  const invite = await prisma.inviteToken.findUnique({
-    where: { token: inviteToken.toUpperCase() },
-  });
-
-  if (!invite || invite.usedAt || invite.expiresAt < new Date()) {
-    return NextResponse.json(
-      { success: false, error: "Token d'invitation invalide ou expiré." },
-      { status: 400 }
-    );
+  const registration = await registerPlayer(prisma, { email, password, inviteToken, name });
+  if ("refusal" in registration) {
+    const { error, status } = REFUSALS[registration.refusal];
+    return NextResponse.json({ success: false, error }, { status });
   }
-
-  // Check email uniqueness
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    return NextResponse.json(
-      { success: false, error: "Cet email est déjà utilisé." },
-      { status: 409 }
-    );
-  }
-
-  // Create user + mark token as used
-  const passwordHash = await hashPassword(password);
-  const user = await prisma.user.create({
-    data: {
-      email,
-      passwordHash,
-      name: name || email.split("@")[0],
-      role: "player",
-    },
-  });
-
-  await prisma.inviteToken.update({
-    where: { id: invite.id },
-    data: { usedAt: new Date() },
-  });
+  const { user } = registration;
 
   // Auto-login
   await createSession({

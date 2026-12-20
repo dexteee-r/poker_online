@@ -13,7 +13,7 @@ import { SUIT_SYMBOLS } from "@/components/poker/MiniCard";
 import { Dialog } from "@/components/ui/Dialog";
 import { JoinRejected } from "@/components/poker/JoinRejected";
 import { WaitingRoom } from "@/components/poker/WaitingRoom";
-import { getHighestBet, getRaiseLimits } from "@/lib/poker/bets";
+import { getBetToMatch, getRaiseLimits } from "@/lib/poker/bets";
 import { HAND_LABELS } from "@/lib/poker/hand-labels";
 import { usePokerGame } from "@/hooks/usePokerGame";
 import type { Card, Player } from "@/lib/types/game";
@@ -93,9 +93,9 @@ export default function GameTablePage() {
   const isBettingPhase = gameState.phase !== "waiting" && gameState.phase !== "showdown";
   const isMyTurn = isBettingPhase && gameState.currentPlayerIndex === heroIndex;
 
-  const highestBet = getHighestBet(gameState.players);
+  const highestBet = getBetToMatch(gameState);
   const callAmount = hero ? Math.min(hero.chips, highestBet - hero.currentBet) : 0;
-  const raiseLimits = hero ? getRaiseLimits(hero, gameState.players, gameState.minimumRaise) : null;
+  const raiseLimits = hero ? getRaiseLimits(hero, gameState) : null;
   const livePot = gameState.pot + gameState.players.reduce((sum, p) => sum + p.currentBet, 0);
 
   const showdown = gameState.phase === "showdown" ? handResult : null;

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PlayerAction, ServerGameState } from "../../src/lib/types/game";
-import { getHighestBet } from "../../src/lib/poker/bets";
+import { getBetToMatch } from "../../src/lib/poker/bets";
 import {
   applyPlayerAction,
   beginStart,
@@ -219,7 +219,7 @@ describe("table-manager", () => {
           startNextHand(table);
         } else {
           const player = state.players[state.currentPlayerIndex];
-          const passive: PlayerAction = { type: getHighestBet(state.players) === player.currentBet ? "check" : "call" };
+          const passive: PlayerAction = { type: getBetToMatch(state) === player.currentBet ? "check" : "call" };
           const roll = random();
           let action = passive;
           if (roll < 0.08) action = { type: "all-in" };
@@ -248,7 +248,7 @@ describe("table-manager", () => {
           if (step > 500) throw new Error("main sans fin");
           const state = current();
           const player = state.players[state.currentPlayerIndex];
-          const canCheck = getHighestBet(state.players) === player.currentBet;
+          const canCheck = getBetToMatch(state) === player.currentBet;
           const roll = random();
           const passive: PlayerAction = { type: canCheck ? "check" : "call" };
           let action = passive;

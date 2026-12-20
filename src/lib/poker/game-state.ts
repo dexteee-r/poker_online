@@ -8,7 +8,7 @@ import type {
 } from "../types/game";
 import { createShuffledDeck, dealHoleCards, dealCards } from "./deck";
 import { getBlindsPositions, postBlinds } from "./table";
-import { getHighestBet } from "./bets";
+import { getBetToMatch } from "./bets";
 import { determineWinners } from "./hand-evaluator";
 import { buildPots } from "./pots";
 
@@ -37,7 +37,7 @@ function nextToActOr(players: Player[], fromIndex: number, fallback: number): nu
 function withMinimumRaise(state: ServerGameState): ServerGameState {
   return {
     ...state,
-    minimumRaise: getHighestBet(state.players) + state.lastRaiseAmount,
+    minimumRaise: getBetToMatch(state) + state.lastRaiseAmount,
   };
 }
 
@@ -59,7 +59,7 @@ export function isBettingRoundComplete(state: ServerGameState): boolean {
   const toAct = state.players.filter((p) => p.status === "active");
   if (toAct.length === 0) return true;
 
-  const highestBet = getHighestBet(state.players);
+  const highestBet = getBetToMatch(state);
   if (toAct.length === 1 && toAct[0].currentBet >= highestBet) return true;
 
   return toAct.every(
@@ -275,7 +275,7 @@ export function validateAction(state: ServerGameState, playerId: string, action:
     return { valid: false, error: "Tu ne peux plus agir dans cette main." };
   }
 
-  const highestBet = getHighestBet(state.players);
+  const highestBet = getBetToMatch(state);
   const toCall = highestBet - player.currentBet;
 
   switch (action.type) {
@@ -348,7 +348,7 @@ export function applyAction(state: ServerGameState, playerId: string, action: Pl
 
   const playerIndex = state.players.findIndex((p) => p.id === playerId);
   const player = state.players[playerIndex];
-  const highestBet = getHighestBet(state.players);
+  const highestBet = getBetToMatch(state);
 
   const players = [...state.players];
   let lastRaiseAmount = state.lastRaiseAmount;

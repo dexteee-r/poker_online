@@ -1,28 +1,30 @@
 import { describe, expect, it } from "vitest";
 import type { Player, PlayerAction, ServerGameState } from "../../types/game";
-import { getHighestBet, getPotRaise, getRaiseLimits } from "../bets";
+import { getBetToMatch, getPotRaise, getRaiseLimits } from "../bets";
 import { applyAction, progressHand, startHand, validateAction } from "../game-state";
 
 const player = (id: string, chips: number, currentBet = 0, status: Player["status"] = "active"): Player => ({
   id, name: id, chips, currentBet, status, hand: [], seatIndex: 0,
 });
 
+const flop = (minimumRaise: number, ...players: Player[]) => ({ players, minimumRaise, bigBlind: 20, phase: "flop" as const });
+
 describe("getRaiseLimits", () => {
   it("Max est le tapis complet, blind déjà posée comprise", () => {
     const hero = player("a", 990, 10);
-    expect(getRaiseLimits(hero, [hero, player("b", 980, 20)], 40)).toEqual({ min: 40, max: 1000 });
+    expect(getRaiseLimits(hero, flop(40, hero, player("b", 980, 20)))).toEqual({ min: 40, max: 1000 });
   });
 
   it("un petit tapis peut relancer moins que le minimum", () => {
     const hero = player("a", 30);
-    expect(getRaiseLimits(hero, [hero, player("b", 980, 20)], 40)).toEqual({ min: 30, max: 30 });
+    expect(getRaiseLimits(hero, flop(40, hero, player("b", 980, 20)))).toEqual({ min: 30, max: 30 });
   });
 
   it("pas de relance si on peut au mieux suivre, ou si personne ne peut répondre", () => {
     const short = player("a", 10, 990);
-    expect(getRaiseLimits(short, [short, player("b", 500, 1000)], 2000)).toBeNull();
+    expect(getRaiseLimits(short, flop(2000, short, player("b", 500, 1000)))).toBeNull();
     const rich = player("a", 900);
-    expect(getRaiseLimits(rich, [rich, player("b", 0, 50, "all-in"), player("c", 800, 0, "folded")], 100)).toBeNull();
+    expect(getRaiseLimits(rich, flop(100, rich, player("b", 0, 50, "all-in"), player("c", 800, 0, "folded")))).toBeNull();
   });
 });
 
@@ -52,10 +54,10 @@ it("le serveur accepte toutes les relances proposées par l'écran", () => {
 
     while (state.phase !== "showdown") {
       const hero = state.players[state.currentPlayerIndex];
-      const highestBet = getHighestBet(state.players);
+      const highestBet = getBetToMatch(state);
       const toCall = highestBet - hero.currentBet;
       const pot = state.pot + state.players.reduce((sum, p) => sum + p.currentBet, 0);
-      const limits = getRaiseLimits(hero, state.players, state.minimumRaise);
+      const limits = getRaiseLimits(hero, state);
       const raises: PlayerAction[] = [];
       for (const share of limits ? [0, 0.25, 0.5, 1, Infinity] : []) {
         const amount = getPotRaise(share, pot, Math.min(toCall, hero.chips), highestBet, limits!);
