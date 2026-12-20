@@ -146,17 +146,6 @@ export default function AuthPage() {
               </div>
             )}
 
-            {/* Login-only options */}
-            {isLogin && (
-              <div className="flex justify-between items-center mb-6 px-1">
-                <label className="flex items-center gap-2 cursor-pointer group">
-                  <input type="checkbox" className="w-3.5 h-3.5 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/20 focus:ring-offset-zinc-950" />
-                  <span className="text-xs text-zinc-500 group-hover:text-zinc-300 transition-colors">Trust this device</span>
-                </label>
-                <a href="#" className="text-xs text-emerald-500 hover:text-emerald-400 transition-colors">Lost access?</a>
-              </div>
-            )}
-
             <button
               type="submit"
               disabled={loading}

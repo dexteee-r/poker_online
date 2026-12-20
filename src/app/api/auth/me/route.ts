@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { deleteSession, getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
@@ -17,9 +17,10 @@ export async function GET() {
   });
 
   if (!user) {
+    await deleteSession(); // compte disparu : sinon /login et /profile se renvoient sans fin
     return NextResponse.json(
       { success: false, error: "Utilisateur introuvable." },
-      { status: 404 }
+      { status: 401 }
     );
   }
 
