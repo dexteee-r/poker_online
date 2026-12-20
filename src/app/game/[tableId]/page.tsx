@@ -6,6 +6,9 @@ import { LogOut, Activity, ShieldAlert } from "lucide-react";
 import { PlayingCard } from "@/components/poker/PlayingCard";
 import { PlayerSeat } from "@/components/poker/PlayerSeat";
 import { BetControls } from "@/components/poker/BetControls";
+import { GameOverPanel } from "@/components/poker/GameOverPanel";
+import { JoinRejected } from "@/components/poker/JoinRejected";
+import { WaitingRoom } from "@/components/poker/WaitingRoom";
 import { getHighestBet } from "@/lib/poker/bets";
 import { usePokerGame } from "@/hooks/usePokerGame";
 import type { Card, Suit } from "@/lib/types/game";
@@ -26,7 +29,7 @@ const OPPONENT_POSITIONS = ["top-left", "top-right", "left"] as const;
 export default function GameTablePage() {
   const { tableId } = useParams<{ tableId: string }>();
   const router = useRouter();
-  const { gameState, isConnected, isClosed, handResult, error, fold, check, call, raise } = usePokerGame(tableId);
+  const { gameState, isConnected, gameOver, rejection, handResult, error, startGame, playAgain, fold, check, call, raise } = usePokerGame(tableId);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [betSize, setBetSize] = useState(0);
@@ -41,11 +44,6 @@ export default function GameTablePage() {
       .catch(() => router.push("/login"));
   }, [router]);
 
-  // Plus aucun joueur en jeu : la table n'existe plus côté serveur.
-  useEffect(() => {
-    if (isClosed) router.push("/lobby");
-  }, [isClosed, router]);
-
   // Réinitialise le slider de mise à chaque nouveau tour de mise (ajustement pendant
   // le rendu plutôt qu'un effet, pour éviter un rendu en cascade — cf. doc React).
   const betResetKey = gameState ? `${gameState.phase}:${gameState.minimumRaise}` : null;
@@ -59,6 +57,9 @@ export default function GameTablePage() {
     router.push("/lobby");
   }
 
+  if (rejection) return <JoinRejected reason={rejection} />;
+  if (gameOver && userId) return <GameOverPanel outcome={gameOver} userId={userId} onPlayAgain={playAgain} />;
+
   if (!isConnected || !gameState || !userId) {
     return (
       <main className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center font-sans">
@@ -66,6 +67,12 @@ export default function GameTablePage() {
           {error ? error : "Connexion à la table..."}
         </p>
       </main>
+    );
+  }
+
+  if (gameState.stage !== "playing") {
+    return (
+      <WaitingRoom gameState={gameState} userId={userId} error={error} onStart={startGame} onLeave={handleLeave} />
     );
   }
 
@@ -109,10 +116,6 @@ export default function GameTablePage() {
       <div className="relative flex-1 max-w-[1400px] mx-auto w-full flex flex-col lg:grid lg:grid-cols-12 gap-6 z-10 h-full">
         {/* The Table */}
         <div className="col-span-12 lg:col-span-9 relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[400px] flex-1 backdrop-blur-sm">
-          {gameState.phase === "waiting" && (
-            <p className="text-zinc-500 uppercase tracking-widest text-sm">En attente d&apos;un deuxième joueur...</p>
-          )}
-
           {gameState.phase === "showdown" && handResult && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-zinc-900/90 border border-emerald-500/30 rounded-2xl px-6 py-3 text-center z-30">
               {/* Avec des side pots, chaque gagnant peut remporter un montant différent. */}
@@ -177,8 +180,14 @@ export default function GameTablePage() {
         </p>
       )}
 
+      {hero?.status === "eliminated" && hero.chips === 0 && (
+        <p className="text-center text-zinc-400 text-sm z-20">
+          Tu n&apos;as plus de jetons. Tu restes spectateur jusqu&apos;à la fin de la partie, tu pourras recharger ensuite.
+        </p>
+      )}
+
       {/* Action Bar */}
-      {hero && isBettingPhase && (
+      {hero && isBettingPhase && hero.status !== "eliminated" && (
         <div className={isMyTurn ? "" : "opacity-40 pointer-events-none"}>
           <BetControls
             betSize={betSize}

@@ -1,19 +1,20 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   User, Shield, Activity, Wallet, KeyRound,
   History, LogOut, Smartphone, Monitor, AlertTriangle,
-  TrendingUp, Crosshair, Zap, Fingerprint, Loader2, PlayCircle,
+  Coins, Crosshair, Zap, Fingerprint, Loader2, PlayCircle,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { NavPill } from "@/components/ui/NavPill";
 import { StatBar } from "@/components/ui/StatBar";
 import { MOCK_USER } from "@/lib/mock-data";
-import type { AuthUser } from "@/lib/types/api";
+import type { AuthUser, PlayerSummary } from "@/lib/types/api";
 
-function OverviewGrid({ user }: { user: AuthUser }) {
+function OverviewGrid({ user, summary }: { user: AuthUser; summary: PlayerSummary | null }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
       {/* Identity */}
@@ -51,11 +52,12 @@ function OverviewGrid({ user }: { user: AuthUser }) {
         <div className="text-6xl md:text-8xl font-mono text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-500 tracking-tighter drop-shadow-2xl mb-4">
           {"\u20AE"} {user.chips.toLocaleString()}
         </div>
-        <div className="flex gap-4">
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-950/80 rounded-lg border border-white/5 text-xs font-mono text-zinc-400">
-            <TrendingUp size={14} className="text-emerald-500" /> + 0 (Last 7 Days)
-          </div>
-        </div>
+        <Link
+          href="/recharge"
+          className="self-start relative inline-flex items-center gap-2 px-4 py-2 bg-zinc-950/80 rounded-lg border border-white/5 text-xs text-zinc-300 hover:text-white hover:border-amber-500/40 transition-colors"
+        >
+          <Coins size={14} className="text-amber-500" /> Recharge
+        </Link>
       </GlassCard>
 
       {/* HUD Stats */}
@@ -65,15 +67,17 @@ function OverviewGrid({ user }: { user: AuthUser }) {
           <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Tactical HUD (Stats)</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-6 mb-8">
-          <div>
-            <div className="text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Total Hands</div>
-            <div className="text-2xl font-mono text-white">{MOCK_USER.stats.handsPlayed.toLocaleString()}</div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-widest text-zinc-600 mb-1">Win Rate</div>
-            <div className="text-2xl font-mono text-emerald-400">{MOCK_USER.stats.winRate}</div>
-          </div>
+        <div className="grid grid-cols-3 gap-6 mb-8">
+          {[
+            { label: "Victoires", value: summary?.wins, color: "text-emerald-400" },
+            { label: "Défaites", value: summary?.losses, color: "text-rose-400" },
+            { label: "Recharges", value: summary?.recharges, color: "text-amber-400" },
+          ].map(({ label, value, color }) => (
+            <div key={label}>
+              <div className="text-[10px] uppercase tracking-widest text-zinc-500 mb-1">{label}</div>
+              <div className={`text-2xl font-mono ${color}`}>{value ?? "…"}</div>
+            </div>
+          ))}
         </div>
 
         <div className="space-y-6">
@@ -130,6 +134,7 @@ export default function ProfilePage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("overview");
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -144,6 +149,10 @@ export default function ProfilePage() {
       })
       .catch(() => router.push("/login"))
       .finally(() => setLoading(false));
+    fetch("/api/player/summary")
+      .then((res) => res.json())
+      .then((data) => data.success && setSummary(data.data))
+      .catch(() => {}); // le profil reste lisible sans le bilan
   }, [router]);
 
   const handleLogout = useCallback(async () => {
@@ -181,7 +190,7 @@ export default function ProfilePage() {
       </nav>
 
       <main className="relative z-10 w-full max-w-[1200px] pt-32 pb-16 px-6">
-        {activeTab === "overview" && <OverviewGrid user={user} />}
+        {activeTab === "overview" && <OverviewGrid user={user} summary={summary} />}
 
         {(activeTab === "ledger" || activeTab === "history") && (
           <div className="w-full h-[600px] bg-zinc-900/40 backdrop-blur-2xl border border-white/5 rounded-3xl flex flex-col items-center justify-center text-zinc-500">

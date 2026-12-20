@@ -15,6 +15,43 @@ model User {
   role         String   @default("player") // "player" | "admin"
   chips        Int      @default(10000)
   createdAt    DateTime @default(now())
+  games        GamePlayer[]
+  recharges    Recharge[]
+}
+
+/// Une partie, du lancement jusqu'au dernier joueur en lice.
+model Game {
+  id        String       @id @default(cuid())
+  tableName String
+  buyIn     Int
+  status    String       @default("playing") // "playing" | "finished" | "cancelled"
+  startedAt DateTime     @default(now())
+  endedAt   DateTime?
+  players   GamePlayer[]
+
+  @@index([status])
+}
+
+model GamePlayer {
+  gameId     String
+  userId     String
+  finalChips Int?
+  result     String? // "win" | "loss", null tant que la partie n'est pas finie
+  game       Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, userId])
+  @@index([userId, result])
+}
+
+model Recharge {
+  id        String   @id @default(cuid())
+  userId    String
+  amount    Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model InviteToken {

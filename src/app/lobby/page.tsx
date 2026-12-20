@@ -1,21 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { io, type Socket } from "socket.io-client";
 import { LogOut, Plus, RefreshCw, Users } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
+import type { PlayerSummary } from "@/lib/types/api";
 import type { TableSummary } from "@/lib/types/game";
-
-const PHASE_LABELS: Record<TableSummary["phase"], string> = {
-  waiting: "En attente",
-  preflop: "En cours",
-  flop: "En cours",
-  turn: "En cours",
-  river: "En cours",
-  showdown: "Showdown",
-};
 
 const DIACRITICS_PATTERN = /[̀-ͯ]/g;
 
@@ -33,14 +26,16 @@ export default function LobbyPage() {
   const router = useRouter();
   const [tables, setTables] = useState<TableSummary[]>([]);
   const [newTableName, setNewTableName] = useState("");
+  const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/me")
+    fetch("/api/player/summary")
       .then((res) => res.json())
       .then((body) => {
-        if (!body.success) router.push("/login");
+        if (body.success) setSummary(body.data);
+        else router.push("/login");
       })
       .catch(() => router.push("/login"));
   }, [router]);
@@ -76,6 +71,8 @@ export default function LobbyPage() {
     router.push(`/game/${slug}`);
   }
 
+  const canPay = summary !== null && summary.chips >= summary.buyIn;
+
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100 font-sans selection:bg-emerald-500/30">
       <nav className="flex justify-between items-center max-w-[1000px] mx-auto w-full px-6 pt-10 pb-6">
@@ -92,6 +89,21 @@ export default function LobbyPage() {
       </nav>
 
       <div className="max-w-[1000px] mx-auto w-full px-6 pb-16 flex flex-col gap-6">
+        {summary && (
+          <p className="text-sm text-zinc-400 px-1">
+            Ton solde : <span className="font-mono text-emerald-400">{summary.chips.toLocaleString("fr-FR")}</span> jetons.
+            Une partie coûte {summary.buyIn.toLocaleString("fr-FR")}, prélevés au lancement.
+            {!canPay && (
+              <>
+                {" "}
+                <Link href="/recharge" className="text-amber-400 underline underline-offset-4 hover:text-amber-300">
+                  Recharger ma mise
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+
         <GlassCard>
           <form onSubmit={createTable} className="flex flex-col md:flex-row gap-3">
             <input
@@ -103,7 +115,8 @@ export default function LobbyPage() {
             />
             <button
               type="submit"
-              className="flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all"
+              disabled={!canPay}
+              className="flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all"
             >
               <Plus size={16} />
               Créer &amp; Rejoindre
@@ -136,7 +149,7 @@ export default function LobbyPage() {
               <div>
                 <p className="font-bold text-white text-sm">{t.id}</p>
                 <p className="text-xs text-zinc-500 uppercase tracking-widest mt-1">
-                  {PHASE_LABELS[t.phase]}
+                  {t.stage === "lobby" ? "Salle d'attente" : "Partie en cours"}
                 </p>
               </div>
               <div className="flex items-center gap-6">
@@ -146,9 +159,10 @@ export default function LobbyPage() {
                 </div>
                 <button
                   onClick={() => joinTable(t.id)}
-                  className="px-5 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-widest rounded-full transition-all"
+                  disabled={!t.isSeated && (t.stage !== "lobby" || !canPay)}
+                  className="px-5 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-bold uppercase tracking-widest rounded-full transition-all"
                 >
-                  Rejoindre
+                  {t.isSeated ? "Revenir" : "Rejoindre"}
                 </button>
               </div>
             </GlassCard>

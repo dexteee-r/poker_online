@@ -1,4 +1,5 @@
-import type { Player, ServerGameState, TableSummary } from "../src/lib/types/game";
+import { BUY_IN } from "../src/lib/poker/constants";
+import type { GameOutcome, Player, ServerGameState, TableSummary } from "../src/lib/types/game";
 import { getNextDealerIndex } from "../src/lib/poker/table";
 import {
   applyAction,
@@ -11,16 +12,19 @@ import {
 } from "../src/lib/poker/game-state";
 import type { PlayerAction, ActionResult } from "../src/lib/types/game";
 
-const STARTING_STACK = 1000;
 const SMALL_BLIND = 10;
 const BIG_BLIND = 20;
 
-// État en mémoire, un seul process. Pas de persistance : redémarrer le serveur vide les tables.
+// État en mémoire, un seul process. Redémarrer le serveur vide les tables ; les mises des parties
+// coupées sont alors remboursées (voir cancelInterruptedGames dans ledger.ts).
 const tables = new Map<string, ServerGameState>();
 
 function createTable(tableId: string): ServerGameState {
   return {
     id: tableId,
+    stage: "lobby",
+    gameId: null,
+    lastStandingId: null,
     phase: "waiting",
     players: [],
     communityCards: [],
@@ -55,10 +59,7 @@ function setTable(tableId: string, state: ServerGameState): void {
   tables.set(tableId, state);
 }
 
-/**
- * Ferme la table si plus personne ne peut y jouer. Un joueur déconnecté mais encore dans
- * son délai de retour n'est pas "eliminated" : la table reste donc ouverte pour lui.
- */
+/** Ferme une salle d'attente que tout le monde a quittée. */
 export function closeTableIfAbandoned(tableId: string): boolean {
   const state = tables.get(tableId);
   if (!state || state.players.some((p) => p.status !== "eliminated")) return false;
@@ -66,19 +67,46 @@ export function closeTableIfAbandoned(tableId: string): boolean {
 }
 
 /**
+ * Termine la partie s'il reste au plus un joueur en lice : rend le bilan et ferme la table.
+ * Le gagnant est le dernier joueur en lice ; partir avant la fin compte comme une défaite,
+ * mais chacun repart avec les jetons qu'il lui reste.
+ */
+export function concludeGame(tableId: string): GameOutcome | null {
+  const state = tables.get(tableId);
+  if (state?.stage !== "playing" || !state.gameId) return null;
+
+  const everyoneLeft = state.players.every((p) => p.status === "eliminated");
+  if (state.phase !== "waiting" && !everyoneLeft) return null;
+
+  const winnerId = state.players.find(canPlayNextHand)?.id ?? state.lastStandingId;
+  tables.delete(tableId);
+  return {
+    gameId: state.gameId,
+    winnerId,
+    results: state.players.map((p) => ({
+      playerId: p.id,
+      name: p.name,
+      finalChips: p.chips,
+      result: p.id === winnerId ? "win" : "loss",
+    })),
+  };
+}
+
+/**
  * LOBBY-1 : instantané des tables ouvertes, pour la liste affichée dans le Lobby.
  */
-export function listTables(): TableSummary[] {
+export function listTables(forPlayerId: string): TableSummary[] {
   return Array.from(tables.entries()).map(([id, state]) => ({
     id,
     playerCount: state.players.filter((p) => p.status !== "eliminated").length,
-    phase: state.phase,
+    stage: state.stage,
+    isSeated: state.players.some((p) => p.id === forPlayerId),
   }));
 }
 
 /**
- * Lance une main si au moins 2 joueurs ont des jetons, sinon remet la table en attente
- * (elle repartira au prochain joueur qui s'assoit).
+ * Lance une main si au moins 2 joueurs ont des jetons. Sinon la partie est finie : phase
+ * "waiting", à conclure avec `concludeGame`.
  */
 function dealOrWait(state: ServerGameState, rotateDealer: boolean): ApplyActionResult {
   // Les statuts de la main précédente (ex: "folded") sont encore en place : on les remet
@@ -105,10 +133,10 @@ function dealOrWait(state: ServerGameState, rotateDealer: boolean): ApplyActionR
 }
 
 /**
- * Assoit un joueur à la table, ou lui rend sa place et son tapis s'il revient. Démarre
- * automatiquement une main si la table attendait des joueurs.
+ * Assoit un joueur dans la salle d'attente, ou lui rend sa place et son tapis s'il revient.
+ * Rend null si la partie est déjà lancée sans lui : pas de retardataires.
  */
-export function addPlayerToTable(tableId: string, playerId: string, name: string): ApplyActionResult {
+export function joinTable(tableId: string, playerId: string, name: string): ServerGameState | null {
   let state = getOrCreateTable(tableId);
 
   const seated = state.players.find((p) => p.id === playerId);
@@ -121,10 +149,11 @@ export function addPlayerToTable(tableId: string, playerId: string, name: string
       state = { ...state, players };
     }
   } else {
+    if (state.stage !== "lobby") return null;
     const newPlayer: Player = {
       id: playerId,
       name,
-      chips: STARTING_STACK,
+      chips: BUY_IN,
       status: "waiting",
       hand: [],
       currentBet: 0,
@@ -133,9 +162,54 @@ export function addPlayerToTable(tableId: string, playerId: string, name: string
     state = { ...state, players: [...state.players, newPlayer] };
   }
 
-  const outcome = state.phase === "waiting" ? dealOrWait(state, false) : { state };
+  setTable(tableId, state);
+  return state;
+}
+
+/** Dans la salle d'attente, le premier arrivé encore présent lance la partie. */
+export function getHostId(state: ServerGameState): string | null {
+  return state.stage === "lobby" ? (state.players[0]?.id ?? null) : null;
+}
+
+/**
+ * Bloque la table le temps de prélever les mises (opération asynchrone) : plus personne ne
+ * peut s'asseoir. À suivre de `launchGame` ou `reopenLobby`.
+ */
+export function beginStart(tableId: string, playerId: string): { playerIds: string[] } | { error: string } {
+  const state = tables.get(tableId);
+  if (state?.stage !== "lobby") return { error: "La partie est déjà lancée." };
+  if (getHostId(state) !== playerId) return { error: "Seul le créateur de la table peut lancer la partie." };
+  if (state.players.length < 2) return { error: "Il faut au moins 2 joueurs." };
+
+  setTable(tableId, { ...state, stage: "starting" });
+  return { playerIds: state.players.map((p) => p.id) };
+}
+
+/** Lance la partie avec les joueurs qui ont payé. Null si la table a fermé entre-temps. */
+export function launchGame(tableId: string, gameId: string, paidIds: string[]): ApplyActionResult | null {
+  const state = tables.get(tableId);
+  if (state?.stage !== "starting") return null;
+
+  const players = reseat(state.players.filter((p) => paidIds.includes(p.id)));
+  const outcome = dealOrWait({ ...state, stage: "playing", gameId, players }, false);
   setTable(tableId, outcome.state);
   return outcome;
+}
+
+/** Lancement impossible : la salle d'attente rouvre, sans ceux qui sont partis entre-temps. */
+export function reopenLobby(tableId: string): ServerGameState | null {
+  const state = tables.get(tableId);
+  if (state?.stage !== "starting") return null;
+
+  const players = reseat(state.players.filter((p) => p.status !== "eliminated"));
+  const next: ServerGameState = { ...state, stage: "lobby", players };
+  setTable(tableId, next);
+  return next;
+}
+
+/** Le moteur suppose que l'index d'un joueur est son siège. */
+function reseat(players: Player[]): Player[] {
+  return players.map((p, seatIndex) => ({ ...p, seatIndex }));
 }
 
 /**
@@ -176,12 +250,23 @@ export function removePlayer(tableId: string, playerId: string): ApplyActionResu
   const playerIndex = state.players.findIndex((p) => p.id === playerId);
   if (playerIndex === -1) return { state };
 
+  // Salle d'attente : rien n'est misé, la place est simplement libérée.
+  if (state.stage === "lobby") {
+    const next = { ...state, players: reseat(state.players.filter((p) => p.id !== playerId)) };
+    setTable(tableId, next);
+    return { state: next };
+  }
+
+  const inContention = state.players.filter(canPlayNextHand);
+  const lastStandingId =
+    inContention.length === 1 && inContention[0].id === playerId ? playerId : state.lastStandingId;
+
   const wasInHand =
     state.players[playerIndex].status === "active" || state.players[playerIndex].status === "all-in";
   const players = state.players.map((p, i) =>
     i === playerIndex ? { ...p, status: "eliminated" as const } : p
   );
-  const next: ServerGameState = { ...state, players };
+  const next: ServerGameState = { ...state, players, lastStandingId };
 
   if (!wasInHand || state.phase === "waiting" || state.phase === "showdown") {
     setTable(tableId, next);

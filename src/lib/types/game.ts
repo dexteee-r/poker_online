@@ -24,8 +24,16 @@ export interface Player {
 
 export type GamePhase = "waiting" | "preflop" | "flop" | "turn" | "river" | "showdown";
 
+/**
+ * Étape de la table : salle d'attente, mises en cours de prélèvement, puis partie.
+ * Une table dont la partie est finie est supprimée.
+ */
+export type TableStage = "lobby" | "starting" | "playing";
+
 export interface GameState {
   id: string;
+  stage: TableStage;
+  hostId: string | null; // peut lancer la partie : le premier arrivé encore présent
   phase: GamePhase;
   players: Player[];
   communityCards: Card[];
@@ -65,7 +73,9 @@ export interface ActionResult {
 }
 
 // État serveur étendu (jamais envoyé au client)
-export interface ServerGameState extends GameState {
+export interface ServerGameState extends Omit<GameState, "hostId"> {
+  gameId: string | null;         // partie enregistrée en base, une fois lancée
+  lastStandingId: string | null; // dernier joueur en lice, s'il est parti avant la fin officielle
   deck: Card[];
   lastRaiseAmount: number;
   lastAggressorIndex: number;
@@ -84,5 +94,15 @@ export interface HandResult {
 export interface TableSummary {
   id: string;
   playerCount: number;
-  phase: GamePhase;
+  stage: TableStage;
+  isSeated: boolean; // le joueur qui demande la liste a déjà sa place
 }
+
+// Bilan d'une partie terminée
+export interface GameOutcome {
+  gameId: string;
+  winnerId: string | null;
+  results: { playerId: string; name: string; finalChips: number; result: "win" | "loss" }[];
+}
+
+export type JoinRejection = "in_progress" | "insufficient_chips";

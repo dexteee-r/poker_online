@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
-import type { GameState, HandResult, PlayerAction } from "@/lib/types/game";
+import type { GameOutcome, GameState, HandResult, JoinRejection, PlayerAction } from "@/lib/types/game";
 
 /**
  * Hook principal — pont entre l'UI et le serveur (WebSocket).
@@ -13,9 +13,12 @@ export function usePokerGame(tableId: string) {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [handResult, setHandResult] = useState<HandResult | null>(null);
-  const [isClosed, setIsClosed] = useState(false);
+  const [gameOver, setGameOver] = useState<GameOutcome | null>(null);
+  const [rejection, setRejection] = useState<JoinRejection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
+  // Partie finie ou place refusée : une reconnexion automatique ne doit pas nous rasseoir.
+  const isDoneRef = useRef(false);
 
   useEffect(() => {
     const socket = io({ withCredentials: true });
@@ -23,13 +26,20 @@ export function usePokerGame(tableId: string) {
 
     socket.on("connect", () => {
       setIsConnected(true);
-      socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId });
+      if (!isDoneRef.current) socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId });
     });
     socket.on("disconnect", () => setIsConnected(false));
 
     socket.on(SOCKET_EVENTS.GAME_STATE_UPDATE, (state: GameState) => setGameState(state));
     socket.on(SOCKET_EVENTS.HAND_RESULT, (result: HandResult) => setHandResult(result));
-    socket.on(SOCKET_EVENTS.TABLE_CLOSED, () => setIsClosed(true));
+    socket.on(SOCKET_EVENTS.GAME_OVER, (outcome: GameOutcome) => {
+      isDoneRef.current = true;
+      setGameOver(outcome);
+    });
+    socket.on(SOCKET_EVENTS.JOIN_REJECTED, ({ reason }: { reason: JoinRejection }) => {
+      isDoneRef.current = true;
+      setRejection(reason);
+    });
     socket.on(SOCKET_EVENTS.ERROR, ({ message }: { message: string }) => setError(message));
 
     return () => {
@@ -40,6 +50,21 @@ export function usePokerGame(tableId: string) {
 
   function sendAction(action: PlayerAction) {
     socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ACTION, action);
+  }
+
+  function startGame() {
+    setError(null);
+    socketRef.current?.emit(SOCKET_EVENTS.START_GAME);
+  }
+
+  /** Retourne dans la salle d'attente de la même table pour une nouvelle partie. */
+  function playAgain() {
+    isDoneRef.current = false;
+    setGameOver(null);
+    setGameState(null);
+    setHandResult(null);
+    setError(null);
+    socketRef.current?.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId });
   }
 
   function fold() {
@@ -65,7 +90,10 @@ export function usePokerGame(tableId: string) {
   return {
     gameState,
     isConnected,
-    isClosed,
+    gameOver,
+    rejection,
+    startGame,
+    playAgain,
     handResult,
     error,
     fold,

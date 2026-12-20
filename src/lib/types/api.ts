@@ -27,6 +27,18 @@ export interface AuthUser {
   chips: number;
 }
 
+/** Solde et bilan d'un joueur (profil, Lobby, section Recharge). */
+export interface PlayerSummary {
+  chips: number;
+  wins: number;
+  losses: number;
+  recharges: number;
+  inGame: boolean;
+  buyIn: number;
+  rechargeAmount: number;
+  canRecharge: boolean;
+}
+
 export interface LoginResponse {
   token: string;
   player: {

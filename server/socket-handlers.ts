@@ -2,19 +2,32 @@ import type { Server, Socket } from "socket.io";
 import { verifyToken } from "../src/lib/auth/jwt";
 import { getHighestBet } from "../src/lib/poker/bets";
 import { SOCKET_EVENTS } from "../src/lib/socket/events";
-import type { GameState, PlayerAction, ServerGameState } from "../src/lib/types/game";
+import type { GameOutcome, GameState, JoinRejection, PlayerAction, ServerGameState } from "../src/lib/types/game";
 import type { ApplyActionResult } from "../src/lib/poker/game-state";
 import { NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, TURN_TIME_LIMIT_MS } from "./config";
 import {
-  addPlayerToTable,
   applyPlayerAction,
+  beginStart,
   closeTableIfAbandoned,
+  concludeGame,
+  getHostId,
   getTable,
+  joinTable,
+  launchGame,
   listTables,
   removePlayer,
+  reopenLobby,
   startNextHand,
   validatePlayerAction,
 } from "./table-manager";
+
+/** Enregistrement des parties (base de données en vrai, en mémoire dans les tests). */
+export interface GameLedger {
+  openGame(tableName: string, playerIds: string[]): Promise<{ gameId: string; paidIds: string[] } | null>;
+  settleGame(outcome: GameOutcome): Promise<void>;
+  cancelGame(gameId: string): Promise<void>;
+}
+let ledger: GameLedger;
 
 // Un seul timer de tour actif par table. `turn` identifie la décision attendue.
 const turnTimers = new Map<string, { timer: NodeJS.Timeout; turn: string }>();
@@ -45,6 +58,8 @@ function toClientState(state: ServerGameState, forPlayerId: string): GameState {
   // un futur champ ajouté à ServerGameState reste privé par défaut, pas fuité par erreur.
   return {
     id: state.id,
+    stage: state.stage,
+    hostId: getHostId(state),
     phase: state.phase,
     communityCards: state.communityCards,
     pot: state.pot,
@@ -69,7 +84,7 @@ async function broadcastTableState(io: Server, tableId: string, state: ServerGam
 function scheduleNextHand(io: Server, tableId: string): void {
   setTimeout(() => {
     const next = startNextHand(tableId);
-    if (next && !closeIfAbandoned(io, tableId)) void publishOutcome(io, tableId, next);
+    if (next && !endTableIfOver(io, tableId)) void publishOutcome(io, tableId, next);
   }, NEXT_HAND_DELAY_MS);
 }
 
@@ -143,19 +158,81 @@ function cancelGrace(tableId: string, userId: string): void {
   graceTimers.delete(key);
 }
 
-/** Ferme la table si plus personne n'y joue, et prévient les spectateurs encore présents. */
-function closeIfAbandoned(io: Server, tableId: string): boolean {
-  if (!closeTableIfAbandoned(tableId)) return false;
+/** Ferme la table si la partie est finie ou si tout le monde est parti, et annonce le bilan. */
+function endTableIfOver(io: Server, tableId: string): boolean {
+  const outcome = concludeGame(tableId);
+  if (!outcome && !closeTableIfAbandoned(tableId)) return false;
 
   clearTurnTimer(tableId);
+  // Détacher tout de suite : une nouvelle table du même nom peut ouvrir pendant l'enregistrement.
   const room = `table:${tableId}`;
-  for (const id of io.sockets.adapter.rooms.get(room) ?? []) {
-    const spectator = io.sockets.sockets.get(id);
-    if (spectator) spectator.data.tableId = undefined;
+  const present = [...(io.sockets.adapter.rooms.get(room) ?? [])].flatMap((id) => io.sockets.sockets.get(id) ?? []);
+  for (const socket of present) {
+    socket.data.tableId = undefined;
+    void socket.leave(room);
   }
-  io.to(room).emit(SOCKET_EVENTS.TABLE_CLOSED);
-  io.in(room).socketsLeave(room);
+  if (outcome) void announceGameOver(outcome, present);
   return true;
+}
+
+async function announceGameOver(outcome: GameOutcome, present: Socket[]): Promise<void> {
+  try {
+    await ledger.settleGame(outcome); // avant l'annonce : le client relit son solde à ce moment-là
+  } catch (error) {
+    // La partie reste "playing" en base : les mises seront remboursées au prochain démarrage.
+    console.error(`Partie ${outcome.gameId} non enregistrée`, error);
+  }
+  present.forEach((socket) => socket.emit(SOCKET_EVENTS.GAME_OVER, outcome));
+}
+
+/** Prélève les mises puis distribue la première main. */
+async function handleStart(io: Server, socket: Socket): Promise<void> {
+  const tableId = socket.data.tableId as string | undefined;
+  if (!tableId) return;
+
+  const start = beginStart(tableId, socket.data.userId as string);
+  if ("error" in start) {
+    socket.emit(SOCKET_EVENTS.ERROR, { message: start.error });
+    return;
+  }
+
+  let game: Awaited<ReturnType<GameLedger["openGame"]>>;
+  try {
+    game = await ledger.openGame(tableId, start.playerIds);
+  } catch (error) {
+    console.error(`Lancement impossible pour la table ${tableId}`, error);
+    const lobby = reopenLobby(tableId);
+    if (lobby) await broadcastTableState(io, tableId, lobby);
+    socket.emit(SOCKET_EVENTS.ERROR, { message: "Impossible de lancer la partie, réessaie." });
+    return;
+  }
+
+  if (!game) {
+    const lobby = reopenLobby(tableId);
+    if (lobby) await broadcastTableState(io, tableId, lobby);
+    socket.emit(SOCKET_EVENTS.ERROR, { message: "Pas assez de joueurs avec un solde suffisant." });
+    return;
+  }
+
+  const outcome = launchGame(tableId, game.gameId, game.paidIds);
+  if (!outcome) {
+    await ledger.cancelGame(game.gameId); // tout le monde est parti pendant le prélèvement
+    return;
+  }
+  const unpaid = start.playerIds.filter((id) => !game.paidIds.includes(id));
+  ejectPlayers(io, tableId, unpaid, "insufficient_chips");
+  if (!endTableIfOver(io, tableId)) await publishOutcome(io, tableId, outcome);
+}
+
+function ejectPlayers(io: Server, tableId: string, playerIds: string[], reason: JoinRejection): void {
+  const room = `table:${tableId}`;
+  for (const id of [...(io.sockets.adapter.rooms.get(room) ?? [])]) {
+    const socket = io.sockets.sockets.get(id);
+    if (!socket || !playerIds.includes(socket.data.userId)) continue;
+    socket.data.tableId = undefined;
+    void socket.leave(room);
+    socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason });
+  }
 }
 
 async function vacateSeat(io: Server, tableId: string, userId: string): Promise<void> {
@@ -163,7 +240,7 @@ async function vacateSeat(io: Server, tableId: string, userId: string): Promise<
   const outcome = removePlayer(tableId, userId);
   if (!outcome) return;
 
-  if (closeIfAbandoned(io, tableId)) return;
+  if (endTableIfOver(io, tableId)) return;
   await publishOutcome(io, tableId, outcome);
   io.to(`table:${tableId}`).emit(SOCKET_EVENTS.PLAYER_LEFT, { playerId: userId });
 }
@@ -202,7 +279,9 @@ function startGrace(io: Server, tableId: string, userId: string): void {
   graceTimers.set(`${tableId}:${userId}`, timer);
 }
 
-export function registerSocketHandlers(io: Server): void {
+export function registerSocketHandlers(io: Server, gameLedger: GameLedger): void {
+  ledger = gameLedger;
+
   // WS-1 : authentifie la connexion via le cookie de session (même JWT que les API routes).
   io.use(async (socket, next) => {
     const token = parseCookie(socket.handshake.headers.cookie, "session");
@@ -221,6 +300,12 @@ export function registerSocketHandlers(io: Server): void {
       const tableId = payload?.tableId;
       if (typeof tableId !== "string" || !tableId) return;
       const room = `table:${tableId}`;
+      const state = joinTable(tableId, socket.data.userId as string, socket.data.userName as string);
+      if (!state) {
+        const reason: JoinRejection = "in_progress";
+        socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason });
+        return;
+      }
       // Aucun `await` avant d'être assis : un autre message du même client pourrait
       // s'intercaler et laisser un joueur fantôme. (join est synchrone, adapter en mémoire.)
       if (socket.data.tableId !== tableId) void handleLeave(io, socket);
@@ -228,16 +313,14 @@ export function registerSocketHandlers(io: Server): void {
       void socket.join(room);
       cancelGrace(tableId, socket.data.userId as string);
 
-      await publishOutcome(
-        io,
-        tableId,
-        addPlayerToTable(tableId, socket.data.userId as string, socket.data.userName as string)
-      );
+      await broadcastTableState(io, tableId, state);
       socket.to(room).emit(SOCKET_EVENTS.PLAYER_JOINED, {
         playerId: socket.data.userId,
         name: socket.data.userName,
       });
     });
+
+    socket.on(SOCKET_EVENTS.START_GAME, () => void handleStart(io, socket));
 
     // WS-3 : réception d'une action joueur -> validation/application via game-state.ts.
     socket.on(SOCKET_EVENTS.PLAYER_ACTION, async (action: PlayerAction) => {
@@ -256,7 +339,7 @@ export function registerSocketHandlers(io: Server): void {
 
     // LOBBY-1 : instantané des tables ouvertes (pas de flux live, le client redemande au besoin).
     socket.on(SOCKET_EVENTS.LIST_TABLES, () => {
-      socket.emit(SOCKET_EVENTS.TABLES_UPDATE, listTables());
+      socket.emit(SOCKET_EVENTS.TABLES_UPDATE, listTables(socket.data.userId as string));
     });
 
     socket.on(SOCKET_EVENTS.LEAVE_TABLE, () => {

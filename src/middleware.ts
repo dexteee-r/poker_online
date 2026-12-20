@@ -7,7 +7,7 @@ const secret = new TextEncoder().encode(
 );
 
 // Routes that require authentication
-const protectedRoutes = ["/game", "/profile"];
+const protectedRoutes = ["/game", "/profile", "/lobby", "/recharge"];
 // Routes that require admin role
 const adminRoutes = ["/admin"];
 // Routes that redirect to /profile if already logged in
@@ -52,5 +52,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/game/:path*", "/profile/:path*", "/admin/:path*", "/login"],
+  matcher: ["/game/:path*", "/profile/:path*", "/lobby", "/recharge", "/admin/:path*", "/login"],
 };

@@ -6,6 +6,7 @@ export const SOCKET_EVENTS = {
   LEAVE_TABLE: "leave_table",
   PLAYER_ACTION: "player_action",
   LIST_TABLES: "list_tables",
+  START_GAME: "start_game",
 
   // Serveur → Client
   GAME_STATE_UPDATE: "game_state_update",
@@ -14,5 +15,6 @@ export const SOCKET_EVENTS = {
   ERROR: "error",
   HAND_RESULT: "hand_result",
   TABLES_UPDATE: "tables_update",
-  TABLE_CLOSED: "table_closed",
+  JOIN_REJECTED: "join_rejected",
+  GAME_OVER: "game_over",
 } as const;

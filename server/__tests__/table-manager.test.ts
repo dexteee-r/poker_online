@@ -2,11 +2,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { PlayerAction, ServerGameState } from "../../src/lib/types/game";
 import { getHighestBet } from "../../src/lib/poker/bets";
 import {
-  addPlayerToTable,
   applyPlayerAction,
+  beginStart,
+  concludeGame,
   getOrCreateTable,
+  getTable,
+  joinTable,
+  launchGame,
   listTables,
   removePlayer,
+  reopenLobby,
   startNextHand,
   validatePlayerAction,
 } from "../table-manager";
@@ -17,7 +22,13 @@ beforeEach(() => {
   table = `test-${counter++}`;
 });
 
-const join = (...ids: string[]) => ids.forEach((id) => addPlayerToTable(table, id, id));
+const sit = (...ids: string[]) => ids.forEach((id) => joinTable(table, id, id));
+/** Assoit les joueurs et lance la partie (tous ont payé). */
+const play = (...ids: string[]) => {
+  sit(...ids);
+  beginStart(table, ids[0]);
+  launchGame(table, "game", ids);
+};
 const current = () => getOrCreateTable(table);
 const toAct = () => current().players[current().currentPlayerIndex].id;
 const totalChips = (s: ServerGameState) => s.pot + s.players.reduce((sum, p) => sum + p.chips + p.currentBet, 0);
@@ -33,46 +44,85 @@ function playUntilBust() {
 }
 
 describe("table-manager", () => {
-  it("démarre la première main à 2 joueurs", () => {
-    join("a");
-    expect(current().phase).toBe("waiting");
-    join("b");
-    expect(current().phase).toBe("preflop");
+  it("attend que le créateur lance la partie", () => {
+    sit("a");
+    expect(beginStart(table, "a")).toHaveProperty("error"); // seul
+    sit("b", "c");
+    expect(current()).toMatchObject({ stage: "lobby", phase: "waiting" });
+    expect(beginStart(table, "b")).toHaveProperty("error"); // pas le créateur
+    expect(beginStart(table, "a")).toEqual({ playerIds: ["a", "b", "c"] });
+    expect(beginStart(table, "a")).toHaveProperty("error"); // double clic
+    launchGame(table, "game", ["a", "b", "c"]);
+    expect(current()).toMatchObject({ stage: "playing", phase: "preflop" });
+    expect(current().players.every((p) => p.hand.length === 2)).toBe(true);
   });
 
-  it("un joueur arrivé en cours de main attend la suivante", () => {
-    join("a", "b", "c");
-    expect(current().players[2]).toMatchObject({ status: "waiting", hand: [] });
-    applyPlayerAction(table, toAct(), { type: "fold" });
-    startNextHand(table);
-    expect(current().players[2].hand).toHaveLength(2);
+  it("refuse les retardataires, pas un joueur qui revient", () => {
+    play("a", "b", "c");
+    expect(joinTable(table, "tard", "tard")).toBeNull();
+    removePlayer(table, "c");
+    expect(joinTable(table, "c", "c")).not.toBeNull();
+    expect(current().players).toHaveLength(3);
   });
 
-  it("repasse en attente quand il ne reste qu'un joueur avec des jetons", () => {
-    join("a", "b");
+  it("le créateur qui quitte la salle d'attente passe la main au suivant", () => {
+    sit("a", "b", "c");
+    removePlayer(table, "a");
+    expect(current().players.map((p) => [p.id, p.seatIndex])).toEqual([["b", 0], ["c", 1]]);
+    expect(beginStart(table, "b")).toEqual({ playerIds: ["b", "c"] });
+  });
+
+  it("ceux qui n'ont pas pu payer ne jouent pas", () => {
+    sit("pauvre", "a", "b");
+    beginStart(table, "pauvre");
+    launchGame(table, "game", ["a", "b"]);
+    expect(current().players.map((p) => [p.id, p.seatIndex])).toEqual([["a", 0], ["b", 1]]);
+  });
+
+  it("un lancement raté rouvre la salle d'attente", () => {
+    sit("a", "b", "c");
+    beginStart(table, "a");
+    removePlayer(table, "b");
+    expect(reopenLobby(table)?.players.map((p) => p.id)).toEqual(["a", "c"]);
+    expect(current().stage).toBe("lobby");
+  });
+
+  it("la partie finit quand un seul joueur a des jetons", () => {
+    play("a", "b");
+    expect(concludeGame(table)).toBeNull(); // pas encore finie
     playUntilBust();
-    const next = startNextHand(table);
-    expect(next?.state.phase).toBe("waiting");
-    expect(next?.state.communityCards).toHaveLength(0);
-    expect(totalChips(current())).toBe(2000);
+    expect(concludeGame(table)).toBeNull(); // on laisse voir le showdown
+    startNextHand(table);
+    const outcome = concludeGame(table)!;
+    const winner = outcome.results.find((r) => r.result === "win")!;
+    expect(winner).toMatchObject({ playerId: outcome.winnerId, finalChips: 2000 });
+    expect(outcome.results.filter((r) => r.result === "loss")).toHaveLength(1);
+    expect(getTable(table)).toBeUndefined();
   });
 
-  it("repart quand un nouveau joueur rejoint une table en attente (BUG-03)", () => {
-    join("a", "b");
-    const loser = toAct();
-    removePlayer(table, loser);
+  it("partir à deux donne la victoire à l'autre, chacun garde ses jetons", () => {
+    play("a", "b");
+    const leaver = toAct();
+    removePlayer(table, leaver);
     startNextHand(table);
-    expect(current().phase).toBe("waiting");
+    const outcome = concludeGame(table)!;
+    expect(outcome.winnerId).not.toBe(leaver);
+    expect(outcome.results.find((r) => r.playerId === leaver)).toMatchObject({ result: "loss", finalChips: 990 });
+    expect(outcome.results.reduce((sum, r) => sum + r.finalChips, 0)).toBe(2000);
+  });
 
-    join("c");
-    expect(current().phase).toBe("preflop");
-    const leaver = current().players.find((p) => p.id === loser)!;
-    expect(leaver).toMatchObject({ hand: [], currentBet: 0 });
-    expect(current().players.filter((p) => p.currentBet > 0)).toHaveLength(2);
+  it("le dernier en lice gagne même s'il part avant l'écran de fin", () => {
+    play("a", "b");
+    const leaver = toAct();
+    const last = leaver === "a" ? "b" : "a";
+    removePlayer(table, leaver);
+    removePlayer(table, last);
+    expect(concludeGame(table)?.winnerId).toBe(last);
   });
 
   it("ne relance pas une main déjà en cours (BUG-07)", () => {
-    join("a", "b", "c");
+    play("a", "b", "c");
+    applyPlayerAction(table, toAct(), { type: "fold" });
     applyPlayerAction(table, toAct(), { type: "fold" });
     expect(startNextHand(table)).not.toBeNull();
     const before = current();
@@ -81,9 +131,7 @@ describe("table-manager", () => {
   });
 
   it("un départ face à un all-in règle la main sans planter", () => {
-    join("a", "b", "c");
-    applyPlayerAction(table, toAct(), { type: "fold" });
-    startNextHand(table);
+    play("a", "b", "c");
     applyPlayerAction(table, toAct(), { type: "all-in" });
     applyPlayerAction(table, toAct(), { type: "call" });
     const result = removePlayer(table, toAct());
@@ -93,9 +141,7 @@ describe("table-manager", () => {
   });
 
   it("les blinds quittent la table : leurs mises restent à suivre et vont au gagnant", () => {
-    join("a", "b", "c", "d");
-    applyPlayerAction(table, toAct(), { type: "fold" });
-    startNextHand(table);
+    play("a", "b", "c", "d");
     const before = totalChips(current());
     const blinds = current().players.filter((p) => p.currentBet > 0).map((p) => p.id);
     expect(blinds).toHaveLength(2);
@@ -110,24 +156,31 @@ describe("table-manager", () => {
 
   it("une action sur une table fermée est refusée sans la recréer", () => {
     expect(validatePlayerAction(table, "a", { type: "fold" }).valid).toBe(false);
-    expect(listTables().some((t) => t.id === table)).toBe(false);
+    expect(listTables("a").some((t) => t.id === table)).toBe(false);
   });
 
   it("parties aléatoires avec des départs et des retours : aucun jeton créé ou perdu", () => {
     let seed = 7;
     const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
     let departures = 0;
+    let finished = 0;
     for (let game = 0; game < 150; game++) {
       table = `leavers-${game}`;
       const ids = ["p0", "p1", "p2", "p3", "p4"];
-      join(...ids);
+      play(...ids);
       for (let step = 0; step < 300; step++) {
         const state = current();
         if (random() < 0.06) {
           removePlayer(table, ids[Math.floor(random() * ids.length)]);
           departures++;
-        } else if (random() < 0.06 || state.phase === "waiting") {
-          join(ids[Math.floor(random() * ids.length)]);
+        } else if (state.phase === "waiting") {
+          const outcome = concludeGame(table)!;
+          expect(outcome.results.reduce((sum, r) => sum + r.finalChips, 0)).toBe(5000);
+          expect(outcome.results.filter((r) => r.result === "win")).toHaveLength(1);
+          finished++;
+          break;
+        } else if (random() < 0.06) {
+          sit(ids[Math.floor(random() * ids.length)]);
         } else if (state.phase === "showdown") {
           startNextHand(table);
         } else {
@@ -143,7 +196,8 @@ describe("table-manager", () => {
         expect(totalChips(current())).toBe(5000);
       }
     }
-    expect(departures).toBeGreaterThan(1000);
+    expect(departures).toBeGreaterThan(150);
+    expect(finished).toBeGreaterThan(100);
   });
 
   it.each([2, 3, 6])("parties aléatoires à %i joueurs : aucun plantage, aucun jeton créé ou perdu", (count) => {
@@ -153,7 +207,7 @@ describe("table-manager", () => {
 
     for (let game = 0; game < 40; game++) {
       table = `random-${count}-${game}`;
-      join(...Array.from({ length: count }, (_, i) => `p${i}`));
+      play(...Array.from({ length: count }, (_, i) => `p${i}`));
 
       for (let h = 0; h < 60 && current().phase !== "waiting"; h++) {
         for (let step = 0; current().phase !== "showdown"; step++) {

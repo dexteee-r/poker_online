@@ -6,7 +6,7 @@ import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { signToken } from "../../src/lib/auth/jwt";
 import { SOCKET_EVENTS } from "../../src/lib/socket/events";
-import type { GameState, HandResult, TableSummary } from "../../src/lib/types/game";
+import type { GameOutcome, GameState, HandResult, TableSummary } from "../../src/lib/types/game";
 
 // Durées raccourcies, lues par server/config.ts au chargement.
 vi.hoisted(() => {
@@ -14,7 +14,27 @@ vi.hoisted(() => {
   process.env.TURN_TIME_LIMIT_MS = "700";
   process.env.RECONNECT_GRACE_MS = "250";
 });
-import { registerSocketHandlers } from "../socket-handlers";
+import { registerSocketHandlers, type GameLedger } from "../socket-handlers";
+
+type OpenGame = Awaited<ReturnType<GameLedger["openGame"]>>;
+/** Faux registre : `broke` n'ont pas de quoi payer, `onOpen` simule une base lente ou en panne. */
+const ledger = {
+  broke: new Set<string>(),
+  onOpen: async (): Promise<void> => {},
+  settled: [] as GameOutcome[],
+  cancelled: [] as string[],
+  async openGame(tableName: string, ids: string[]): Promise<OpenGame> {
+    await ledger.onOpen();
+    const paidIds = ids.filter((id) => !ledger.broke.has(id));
+    return paidIds.length < 2 ? null : { gameId: `game-${tableName}`, paidIds };
+  },
+  async settleGame(outcome: GameOutcome) {
+    ledger.settled.push(outcome);
+  },
+  async cancelGame(gameId: string) {
+    ledger.cancelled.push(gameId);
+  },
+} satisfies GameLedger & Record<string, unknown>;
 
 let http: HttpServer;
 let io: Server;
@@ -26,7 +46,7 @@ let sockets: Socket[] = [];
 beforeAll(async () => {
   http = createServer();
   io = new Server(http);
-  registerSocketHandlers(io);
+  registerSocketHandlers(io, ledger);
   await new Promise<void>((resolve) => http.listen(0, resolve));
   url = `http://localhost:${(http.address() as AddressInfo).port}`;
 });
@@ -35,11 +55,18 @@ afterAll(async () => {
 });
 beforeEach(() => {
   table = `table-${counter++}`;
+  ledger.broke.clear();
+  ledger.onOpen = async () => {};
+  ledger.settled = [];
+  ledger.cancelled = [];
 });
 afterEach(() => {
   sockets.forEach((s) => s.disconnect());
   sockets = [];
 });
+
+/** Parties de ce test enregistrées (les départs du test précédent peuvent arriver après coup). */
+const settledHere = () => ledger.settled.filter((o) => o.gameId === `game-${table}`);
 
 interface Client {
   id: string;
@@ -47,7 +74,8 @@ interface Client {
   states: GameState[];
   results: HandResult[];
   errors: string[];
-  closed: boolean;
+  over: GameOutcome[];
+  rejected: string[];
 }
 const last = (c: Client) => c.states[c.states.length - 1];
 const me = (c: Client) => last(c).players.find((p) => p.id === c.id)!;
@@ -62,8 +90,9 @@ async function open(id: string): Promise<Client> {
   const token = await signToken({ sub: id, name: id, email: `${id}@poker.test`, role: "player" });
   const socket = connect(url, { extraHeaders: { cookie: `session=${token}` }, forceNew: true, reconnection: false });
   sockets.push(socket);
-  const client: Client = { id, socket, states: [], results: [], errors: [], closed: false };
-  socket.on("table_closed", () => (client.closed = true));
+  const client: Client = { id, socket, states: [], results: [], errors: [], over: [], rejected: [] };
+  socket.on(SOCKET_EVENTS.GAME_OVER, (o: GameOutcome) => client.over.push(o));
+  socket.on(SOCKET_EVENTS.JOIN_REJECTED, (r: { reason: string }) => client.rejected.push(r.reason));
   socket.on(SOCKET_EVENTS.GAME_STATE_UPDATE, (s: GameState) => client.states.push(s));
   socket.on(SOCKET_EVENTS.HAND_RESULT, (r: HandResult) => client.results.push(r));
   socket.on(SOCKET_EVENTS.ERROR, (e: { message: string }) => client.errors.push(e.message));
@@ -76,10 +105,16 @@ async function join(id: string): Promise<Client> {
   await until(() => client.states.length);
   return client;
 }
+async function launch(...ids: string[]): Promise<Client[]> {
+  const clients: Client[] = [];
+  for (const id of ids) clients.push(await join(id));
+  await until(() => last(clients[0]).players.length === ids.length);
+  clients[0].socket.emit(SOCKET_EVENTS.START_GAME);
+  await until(() => clients.every((c) => last(c).phase === "preflop"));
+  return clients;
+}
 async function startHeadsUp() {
-  const a = await join("a");
-  const b = await join("b");
-  await until(() => last(a).phase === "preflop");
+  const [a, b] = await launch("a", "b");
   return { a, b };
 }
 const current = (clients: Client[]) => clients.find((c) => c.id === last(c).players[last(c).currentPlayerIndex].id)!;
@@ -134,21 +169,21 @@ describe("partir et revenir", () => {
     expect(last(a).phase).toBe("preflop");
     await until(() => a.results.length);
     expect(a.results[0].winners[0].playerId).toBe("a");
-    await until(() => last(a).phase === "waiting");
+    await until(() => a.over.length);
+    expect(a.over[0].winnerId).toBe("a");
+    expect(settledHere()).toHaveLength(1);
   });
 
   it("revenir après le délai rend son tapis, pas un tapis neuf", async () => {
-    const { a, b } = await startHeadsUp();
-    loseConnection(b);
-    await until(() => last(a).phase === "waiting");
-    const left = seatOf(a, "b").chips;
-    expect(left).toBeLessThan(1000);
+    const [a, b, c] = await launch("a", "b", "c");
+    const gone = [a, b, c].find((x) => me(x).currentBet === 20)!; // grosse blind
+    const watcher = [a, b, c].find((x) => x !== gone)!;
+    loseConnection(gone);
+    await until(() => seatOf(watcher, gone.id).status === "eliminated");
 
-    const back = await join("b");
-    await until(() => last(back).phase === "preflop");
-    expect(last(back).players).toHaveLength(2);
-    expect(me(back).hand).toHaveLength(2);
-    expect(me(back).chips + me(back).currentBet).toBe(left);
+    const back = await join(gone.id);
+    expect(me(back)).toMatchObject({ status: "waiting", chips: 980, hand: [] });
+    expect(last(back).players).toHaveLength(3);
   });
 
   it("fermer un onglet sur deux garde la place (BUG-11)", async () => {
@@ -197,19 +232,20 @@ describe("partir et revenir", () => {
 
 describe("messages groupés par un client modifié", () => {
   it("rejoindre deux tables d'un coup ne laisse pas de joueur fantôme", async () => {
-    const { a } = await startHeadsUp();
+    const a = await join("a"); // salle d'attente
     const cheat = await open("fantome");
     cheat.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table });
     cheat.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: `${table}-bis` });
     await until(() => cheat.states.some((s) => s.id === `${table}-bis`));
-    await until(() => seatOf(a, "fantome")?.status === "eliminated");
+    await sleep(50);
+    expect(last(a).players.map((p) => p.id)).toEqual(["a"]);
   });
 
   it("rejoindre puis quitter d'un coup libère bien la place", async () => {
     const { a, b } = await startHeadsUp();
     b.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table });
     b.socket.emit(SOCKET_EVENTS.LEAVE_TABLE);
-    await sleep(80);
+    await sleep(60);
     expect(seatOf(a, "b").status).toBe("eliminated");
   });
 
@@ -218,6 +254,64 @@ describe("messages groupés par un client modifié", () => {
     sockets.push(socket);
     const error = await new Promise<Error>((resolve) => socket.on("connect_error", resolve));
     expect(error.message).toBe("Unauthorized");
+  });
+});
+
+describe("salle d'attente", () => {
+  it("n'envoie l'hôte et le lancement qu'au bon moment", async () => {
+    const a = await join("a");
+    const b = await join("b");
+    await until(() => last(a).players.length === 2);
+    expect(last(b)).toMatchObject({ stage: "lobby", hostId: "a" });
+    b.socket.emit(SOCKET_EVENTS.START_GAME);
+    await until(() => b.errors.length);
+    expect(last(a).stage).toBe("lobby");
+  });
+
+  it("refuse un retardataire", async () => {
+    await startHeadsUp();
+    const late = await open("tard");
+    late.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table });
+    await until(() => late.rejected.length);
+    expect(late.rejected).toEqual(["in_progress"]);
+    expect(late.states).toHaveLength(0);
+  });
+
+  it("écarte un joueur au solde insuffisant et joue sans lui", async () => {
+    ledger.broke.add("pauvre");
+    const a = await join("a");
+    const poor = await join("pauvre");
+    await join("b");
+    await until(() => last(a).players.length === 3);
+    a.socket.emit(SOCKET_EVENTS.START_GAME);
+    await until(() => poor.rejected.length && last(a).phase === "preflop");
+    expect(poor.rejected).toEqual(["insufficient_chips"]);
+    expect(last(a).players.map((p) => p.id)).toEqual(["a", "b"]);
+  });
+
+  it("une panne de la base rouvre la salle d'attente", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    ledger.onOpen = async () => { throw new Error("base en panne"); };
+    const a = await join("a");
+    await join("b");
+    await until(() => last(a).players.length === 2);
+    a.socket.emit(SOCKET_EVENTS.START_GAME);
+    await until(() => a.errors.length);
+    expect(last(a).stage).toBe("lobby");
+    vi.restoreAllMocks();
+  });
+
+  it("rembourse si tout le monde part pendant le prélèvement", async () => {
+    ledger.onOpen = () => sleep(150) as Promise<void>;
+    const a = await join("a");
+    const b = await join("b");
+    await until(() => last(a).players.length === 2);
+    a.socket.emit(SOCKET_EVENTS.START_GAME);
+    await sleep(40);
+    a.socket.disconnect();
+    b.socket.disconnect();
+    await until(() => ledger.cancelled.length);
+    expect(settledHere()).toHaveLength(0);
   });
 });
 
@@ -239,13 +333,17 @@ describe("fin de partie", () => {
     }
   }
 
-  it.each([["pendant le showdown", 0], ["après le showdown", 200]])(
-    "le gagnant part %s : la table ferme et le spectateur est prévenu",
+  it.each([["pendant le showdown", 0], ["après l'écran de fin", 200]])(
+    "le gagnant part %s : la partie est enregistrée et le perdant voit le bilan",
     async (_label, delay) => {
       const { loser, winner } = await playUntilBust();
       await sleep(delay);
       winner.socket.emit(SOCKET_EVENTS.LEAVE_TABLE);
-      await until(() => loser.closed, 600);
+      await until(() => loser.over.length, 600);
+      expect(loser.over[0].winnerId).toBe(winner.id);
+      expect(loser.over[0].results.find((r) => r.playerId === loser.id)).toMatchObject({ result: "loss", finalChips: 0 });
+      await sleep(150);
+      expect(settledHere()).toHaveLength(1);
       const reply = new Promise<TableSummary[]>((resolve) => loser.socket.once(SOCKET_EVENTS.TABLES_UPDATE, resolve));
       loser.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { type: "fold" });
       loser.socket.emit(SOCKET_EVENTS.LIST_TABLES);
@@ -254,13 +352,8 @@ describe("fin de partie", () => {
   );
 
   it("un joueur all-in déconnecté garde ses chances jusqu'à la fin de la main", async () => {
-    // Un spectateur de plus pour que la main continue : c entre à la 2e main.
-    const { a, b } = await startHeadsUp();
-    const c = await join("c");
-    const all = [a, b, c];
-    current(all).socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { type: "fold" });
-    await until(() => last(a).phase === "preflop" && me(c).hand.length === 2);
-
+    const all = await launch("a", "b", "c");
+    const [a] = all;
     const seen = a.states.length;
     const gone = current(all);
     gone.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { type: "all-in" });

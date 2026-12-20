@@ -30,6 +30,9 @@ function makeState(overrides: Partial<ServerGameState> = {}): ServerGameState {
   ];
   return {
     id: "table-1",
+    stage: "playing",
+    gameId: "g1",
+    lastStandingId: null,
     phase: "preflop",
     players,
     communityCards: [],
