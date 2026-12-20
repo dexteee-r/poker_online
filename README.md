@@ -15,7 +15,7 @@ npm run db:seed             # crée le compte admin et affiche son mot de passe 
 npm run dev                 # http://localhost:3000
 ```
 
-Tests : `npx vitest run`
+Tests : `npm test`. La CI GitHub les relance à chaque push (`.github/workflows/ci.yml`).
 
 ## Mettre en ligne
 

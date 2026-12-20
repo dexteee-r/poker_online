@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Un nouveau push annule la vérification du précédent.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: file:./ci.db
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Lint
+        run: npm run lint
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Types
+        run: npx tsc --noEmit
+      - name: Migrations
+        run: npx prisma migrate deploy
+      - name: Refuse de démarrer sans secret
+        run: |
+          if timeout 30 npm start > start.log 2>&1; then exit 1; fi
+          grep "JWT_SECRET" start.log
+      - name: Démarre en production
+        run: |
+          export JWT_SECRET=$(openssl rand -base64 48)
+          npm start &
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:3000/login
