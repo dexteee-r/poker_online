@@ -61,4 +61,5 @@ Le serveur refuse de démarrer en production si `JWT_SECRET` est absent ou trop 
 | Commande | Effet |
 |---|---|
 | `npm run set-password -- joueur@exemple.com` | Donne un nouveau mot de passe au compte et l'affiche |
+| `npm run set-email -- ancien@exemple.com nouveau@exemple.com` | Change l'email de connexion d'un compte (mot de passe et sessions inchangés) |
 | `npx prisma studio` | Parcourir la base de données |
