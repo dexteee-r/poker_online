@@ -3,8 +3,9 @@
 import { useState } from "react";
 import {
   Server, Terminal, KeyRound,
-  AlertOctagon, Cpu, Loader2, Copy, Check,
+  AlertOctagon, Loader2, Copy, Check,
 } from "lucide-react";
+import { ChipsForm } from "@/components/admin/ChipsForm";
 import { GlassCard } from "@/components/ui/GlassCard";
 
 export default function AdminConsolePage() {
@@ -93,30 +94,7 @@ export default function AdminConsolePage() {
             </button>
           </GlassCard>
 
-          {/* Ledger Controller */}
-          <GlassCard variant="danger" className="lg:col-span-6 flex flex-col justify-between shadow-2xl">
-            <div>
-              <div className="flex items-center gap-2 mb-6">
-                <Cpu className="text-blue-500" size={20} />
-                <h2 className="text-sm font-bold uppercase tracking-widest text-white">Ledger Controller</h2>
-              </div>
-              <p className="text-xs text-zinc-400 leading-relaxed mb-6">
-                Module Root de cr&eacute;ation (Mint) ou destruction (Burn) des jetons virtuels {"\u20AE"}.
-              </p>
-              <div className="space-y-3 mb-6">
-                <input type="text" placeholder="Target Username / ID" className="w-full bg-zinc-950 border border-white/10 text-white text-xs rounded-lg px-4 py-3.5 focus:border-blue-500/50 outline-none font-mono transition-colors" />
-                <input type="number" placeholder="Amount (&#x20AE;)" className="w-full bg-zinc-950 border border-white/10 text-white text-xs rounded-lg px-4 py-3.5 focus:border-blue-500/50 outline-none font-mono transition-colors" />
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <button className="flex-1 py-3.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 rounded-xl text-xs font-bold uppercase tracking-widest transition-all active:scale-95">
-                Mint (+)
-              </button>
-              <button className="flex-1 py-3.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 rounded-xl text-xs font-bold uppercase tracking-widest transition-all active:scale-95">
-                Burn (-)
-              </button>
-            </div>
-          </GlassCard>
+          <ChipsForm />
         </div>
       </main>
     </div>

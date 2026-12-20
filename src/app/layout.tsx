@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "The High Roller — Online Poker",
-  description: "Private Texas Hold'em multiplayer poker platform. Encrypted tables, provably fair RNG.",
+  description: "Texas Hold'em entre amis, sur invitation. Jetons fictifs.",
 };
 
 export default function RootLayout({

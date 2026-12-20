@@ -1,4 +1,4 @@
-import { Shield, Lock, PlayCircle, Server, ChevronRight } from "lucide-react";
+import { EyeOff, PlayCircle, Shield, Shuffle } from "lucide-react";
 import { FeatureCard } from "@/components/ui/FeatureCard";
 
 function Navbar() {
@@ -10,8 +10,7 @@ function Navbar() {
         </h1>
 
         <div className="hidden md:flex absolute left-1/2 transform -translate-x-1/2 items-center gap-8 text-xs font-bold uppercase tracking-widest text-zinc-400">
-          <a href="#features" className="hover:text-emerald-400 transition-colors">Architecture</a>
-          <a href="#fairplay" className="hover:text-emerald-400 transition-colors">Security</a>
+          <a href="#features" className="hover:text-emerald-400 transition-colors">Fair Play</a>
           <a href="#legal" className="hover:text-emerald-400 transition-colors">Legal</a>
         </div>
 
@@ -36,7 +35,7 @@ function LegalFooter() {
           The High Roller
         </h2>
         <p className="text-sm text-zinc-500 max-w-2xl leading-relaxed mb-12">
-          Plateforme d&apos;ing&eacute;nierie logicielle d&eacute;di&eacute;e au poker en ligne. Focus absolu sur la cryptographie, la s&eacute;curit&eacute; des fonds et la transparence des algorithmes.
+          Poker Texas Hold&apos;em entre amis, sur invitation. Les jetons sont fictifs : ils n&apos;ont aucune valeur et ne s&apos;ach&egrave;tent pas.
         </p>
 
         <div className="p-6 rounded-2xl border border-rose-900/30 bg-rose-950/20 backdrop-blur-sm max-w-2xl w-full flex flex-col items-center gap-4 mb-16">
@@ -53,11 +52,6 @@ function LegalFooter() {
 
         <div className="w-full pt-8 border-t border-white/5 flex flex-col md:flex-row justify-between items-center text-[10px] text-zinc-600 uppercase tracking-widest gap-4">
           <p>&copy; 2026 Underground Suite. All rights reserved.</p>
-          <div className="flex gap-6">
-            <a href="#" className="hover:text-zinc-300 transition-colors">Terms of Service</a>
-            <a href="#" className="hover:text-zinc-300 transition-colors">Privacy Policy</a>
-            <a href="#" className="hover:text-zinc-300 transition-colors">Security Audit</a>
-          </div>
         </div>
       </div>
     </footer>
@@ -78,7 +72,7 @@ export default function LandingPage() {
         <section className="pt-32 pb-24 px-6 max-w-[1400px] mx-auto flex flex-col items-center text-center">
           <div className="inline-flex items-center gap-3 px-4 py-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-xl mb-10 shadow-lg">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_10px_#10b981]" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-300">Encrypted Tables Live Now</span>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-300">Private Tables - Invite Only</span>
           </div>
 
           <h2 className="text-5xl md:text-7xl lg:text-[90px] font-black tracking-tighter uppercase mb-8 leading-[0.9] drop-shadow-2xl">
@@ -89,7 +83,7 @@ export default function LandingPage() {
           </h2>
 
           <p className="max-w-2xl text-base md:text-lg text-zinc-400 mb-12 leading-relaxed font-medium">
-            L&apos;exp&eacute;rience &ldquo;Liquid Glass&rdquo;. Une interface con&ccedil;ue pour la concentration, soutenue par une architecture cryptographique garantissant un fair-play absolu.
+            Le Texas Hold&apos;em entre amis, de 2 &agrave; 6 joueurs par table. Le serveur m&eacute;lange, distribue et v&eacute;rifie chaque mise.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-6 w-full sm:w-auto">
@@ -97,9 +91,6 @@ export default function LandingPage() {
               <PlayCircle size={20} className="group-hover:scale-110 transition-transform" />
               Join the Tables
             </a>
-            <button className="w-full sm:w-auto px-10 py-4 bg-zinc-900/50 hover:bg-zinc-800 backdrop-blur-md border border-white/10 text-white text-sm font-bold uppercase tracking-widest rounded-full transition-all flex items-center justify-center gap-2">
-              View Analytics <ChevronRight size={18} />
-            </button>
           </div>
 
           {/* Abstract Table Preview */}
@@ -119,28 +110,28 @@ export default function LandingPage() {
         <section id="features" className="py-24 px-6 max-w-[1400px] mx-auto flex flex-col items-center">
           <div className="text-center mb-16 flex flex-col items-center">
             <h2 className="text-3xl md:text-5xl font-black uppercase tracking-tighter mb-6 drop-shadow-lg">
-              Built for <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">Security</span>
+              Built for <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">Fair Play</span>
             </h2>
             <p className="text-zinc-500 text-sm uppercase tracking-widest font-mono bg-zinc-900/50 px-4 py-2 rounded-lg border border-white/5 inline-block">
-              End-to-end encrypted architecture
+              Le serveur fait autorit&eacute;
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl">
             <FeatureCard
-              icon={Server}
-              title="Provably Fair RNG"
-              description="Notre générateur de nombres aléatoires est vérifiable cryptographiquement. Chaque donne est scellée avant la révélation des cartes du board."
+              icon={Shuffle}
+              title="Secure Shuffle"
+              description="Chaque main est mélangée par le serveur avec un générateur aléatoire cryptographique, impossible à deviner."
+            />
+            <FeatureCard
+              icon={EyeOff}
+              title="Hidden Cards"
+              description="Les cartes des autres joueurs ne sont jamais envoyées à ton navigateur avant l'abattage."
             />
             <FeatureCard
               icon={Shield}
-              title="Anti-Bot Engine"
-              description="Analyse comportementale heuristique et détection de GTO-solvers pour garantir que vous ne jouez que contre des adversaires humains."
-            />
-            <FeatureCard
-              icon={Lock}
-              title="Cold Storage"
-              description="L'intégrité de vos fonds est absolue. 100% des fonds joueurs sont stockés hors ligne selon des protocoles de sécurité bancaires suisses."
+              title="Server Referee"
+              description="Le serveur contrôle chaque action et calcule les pots. Un navigateur modifié ne peut pas tricher sur les mises."
             />
           </div>
         </section>

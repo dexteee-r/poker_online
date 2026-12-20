@@ -75,7 +75,7 @@ export default function AuthPage() {
           <h1 className="text-2xl font-black tracking-tighter uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400 mb-4">
             The High Roller
           </h1>
-          <SecurityBadge text="Private Server - Encrypted" />
+          <SecurityBadge text="Private Server" />
         </div>
 
         {/* Glass Panel */}
@@ -174,8 +174,7 @@ export default function AuthPage() {
         </div>
 
         <div className="text-center mt-8 text-[10px] text-zinc-600 uppercase tracking-widest font-mono flex flex-col items-center gap-2">
-          <p>Protected by TLS 1.3 &amp; Anti-CSRF Tokens</p>
-          <a href="#" className="hover:text-zinc-400">Invite Only Policy</a>
+          <p>Invite Only</p>
         </div>
       </main>
     </div>

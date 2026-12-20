@@ -127,7 +127,7 @@ export default function ProfilePage() {
       <div className="fixed top-[-20%] left-1/2 -translate-x-1/2 w-[1200px] h-[800px] bg-emerald-900/10 blur-[150px] rounded-full pointer-events-none z-0" />
 
       {/* Floating Nav */}
-      <nav className="fixed top-6 z-50 w-full max-w-2xl px-4">
+      <nav className="fixed top-6 z-50 w-full max-w-3xl px-4">
         <div className="bg-zinc-900/60 backdrop-blur-2xl border border-white/10 rounded-full p-2 flex justify-between shadow-[0_20px_40px_rgba(0,0,0,0.5)]">
           <div className="flex gap-1">
             <NavPill icon={PlayCircle} label="Play" active={false} onClick={() => router.push("/lobby")} />

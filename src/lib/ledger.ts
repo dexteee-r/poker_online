@@ -129,3 +129,31 @@ export async function rechargePlayer(db: PrismaClient, userId: string): Promise<
     return null;
   });
 }
+
+export const MAX_ADJUSTMENT = 1_000_000;
+const MAX_BALANCE = 1_000_000_000; // la colonne est un entier 32 bits
+
+export type AdjustmentRefusal = "not_found" | "ambiguous" | "balance_too_low" | "balance_too_high";
+
+/** Ajoute ou retire des jetons à un joueur, désigné par son email ou par son nom s'il est le seul à le porter. */
+export async function adjustChips(
+  db: PrismaClient,
+  target: string,
+  amount: number
+): Promise<{ name: string; chips: number } | { refusal: AdjustmentRefusal }> {
+  return db.$transaction(async (tx) => {
+    const matches = await tx.user.findMany({ where: { OR: [{ email: target }, { name: target }] } });
+    const player = matches.find((u) => u.email === target) ?? matches[0];
+    if (!player) return { refusal: "not_found" as const };
+    if (matches.length > 1 && player.email !== target) return { refusal: "ambiguous" as const };
+
+    const updated = await tx.user.updateMany({
+      where: { id: player.id, chips: { gte: -amount, lte: MAX_BALANCE - amount } },
+      data: { chips: { increment: amount } },
+    });
+    if (updated.count === 0) {
+      return { refusal: amount < 0 ? ("balance_too_low" as const) : ("balance_too_high" as const) };
+    }
+    return tx.user.findUniqueOrThrow({ where: { id: player.id }, select: { name: true, chips: true } });
+  });
+}
