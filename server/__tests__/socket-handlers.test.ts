@@ -87,10 +87,14 @@ const until = (check: () => unknown, timeout = 2000) => vi.waitFor(() => expect(
 /** Coupure subie (réseau, page rafraîchie), à la différence de `socket.disconnect()`. */
 const loseConnection = (c: Client) => c.socket.io.engine.close();
 
-async function open(id: string): Promise<Client> {
+async function dial(id: string): Promise<Socket> {
   const token = await signToken({ sub: id, name: id, email: `${id}@poker.test`, role: "player", pwd: "" });
   const socket = connect(url, { extraHeaders: { cookie: `session=${token}` }, forceNew: true, reconnection: false });
   sockets.push(socket);
+  return socket;
+}
+async function open(id: string): Promise<Client> {
+  const socket = await dial(id);
   const client: Client = { id, socket, states: [], results: [], errors: [], over: [], rejected: [] };
   socket.on(SOCKET_EVENTS.GAME_OVER, (o: GameOutcome) => client.over.push(o));
   socket.on(SOCKET_EVENTS.JOIN_REJECTED, (r: { reason: string }) => client.rejected.push(r.reason));
@@ -134,8 +138,10 @@ describe("connexion et diffusion", () => {
   it("limite un joueur à 10 connexions, sans gêner les autres", async () => {
     const tabs: Client[] = [];
     for (let i = 0; i < 10; i++) tabs.push(await open("glouton"));
-    const extra = await open("glouton");
-    await until(() => extra.socket.disconnected);
+    // L'événement, et non l'état : la coupure peut arriver avant qu'on ait vu la connexion.
+    const extra = await dial("glouton");
+    const reason = await new Promise((resolve) => extra.on("disconnect", resolve));
+    expect(reason).toBe("io server disconnect");
     expect(tabs.every((t) => t.socket.connected)).toBe(true);
     expect((await open("autre")).socket.connected).toBe(true);
   });
