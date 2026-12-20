@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
-
-const secret = new TextEncoder().encode(
-  process.env.JWT_SECRET || "fallback-secret-dev-only"
-);
+import { getJwtSecret } from "@/lib/auth/secret";
 
 // Routes that require authentication
 const protectedRoutes = ["/game", "/profile", "/lobby", "/recharge"];
@@ -17,7 +14,7 @@ async function getSessionFromRequest(request: NextRequest) {
   const token = request.cookies.get("session")?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret);
+    const { payload } = await jwtVerify(token, getJwtSecret());
     return payload as unknown as { sub: string; role: string };
   } catch {
     return null;

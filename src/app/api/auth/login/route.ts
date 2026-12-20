@@ -2,17 +2,17 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
-import { checkRateLimit, resetRateLimit } from "@/lib/auth/rate-limit";
+import { checkRateLimit, getRequestIp, refundAttempt } from "@/lib/auth/rate-limit";
+
+// Plus haut que la limite par adresse : sert contre des essais répartis sur plusieurs adresses.
+const MAX_ATTEMPTS_PER_ACCOUNT = 30;
+
+const tooManyAttempts = () =>
+  NextResponse.json({ success: false, error: "Trop de tentatives. Réessayez dans 15 minutes." }, { status: 429 });
 
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for") || "unknown";
-  const { allowed } = checkRateLimit(`login:${ip}`);
-  if (!allowed) {
-    return NextResponse.json(
-      { success: false, error: "Trop de tentatives. Réessayez dans 15 minutes." },
-      { status: 429 }
-    );
-  }
+  const ipKey = `login:ip:${getRequestIp(request)}`;
+  if (!checkRateLimit(ipKey).allowed) return tooManyAttempts();
 
   const body = await request.json().catch(() => null);
   if (!body) {
@@ -24,12 +24,15 @@ export async function POST(request: Request) {
 
   const { email, password } = body;
 
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
     return NextResponse.json(
       { success: false, error: "Email et mot de passe requis." },
       { status: 400 }
     );
   }
+
+  const accountKey = `login:account:${email.slice(0, 200).toLowerCase()}`;
+  if (!checkRateLimit(accountKey, MAX_ATTEMPTS_PER_ACCOUNT).allowed) return tooManyAttempts();
 
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
@@ -47,8 +50,8 @@ export async function POST(request: Request) {
     );
   }
 
-  // Reset rate limit on successful login
-  resetRateLimit(`login:${ip}`);
+  refundAttempt(ipKey);
+  refundAttempt(accountKey);
 
   await createSession({
     sub: user.id,

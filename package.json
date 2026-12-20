@@ -11,6 +11,7 @@
     "lint": "eslint",
     "db:migrate": "npx prisma migrate dev",
     "db:seed": "npx tsx prisma/seed.ts",
+    "set-password": "tsx prisma/set-password.ts",
     "db:reset": "npx prisma migrate reset"
   },
   "prisma": {

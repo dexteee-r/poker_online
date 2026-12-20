@@ -2,11 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
-import { checkRateLimit } from "@/lib/auth/rate-limit";
+import { checkRateLimit, getRequestIp } from "@/lib/auth/rate-limit";
 
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for") || "unknown";
-  const { allowed } = checkRateLimit(`register:${ip}`);
+  const { allowed } = checkRateLimit(`register:${getRequestIp(request)}`);
   if (!allowed) {
     return NextResponse.json(
       { success: false, error: "Trop de tentatives. Réessayez plus tard." },

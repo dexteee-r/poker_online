@@ -2,14 +2,14 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // We need to re-import after resetting modules to get a fresh store
 let checkRateLimit: typeof import("../rate-limit").checkRateLimit;
-let resetRateLimit: typeof import("../rate-limit").resetRateLimit;
+let refundAttempt: typeof import("../rate-limit").refundAttempt;
 
 describe("rate-limit", () => {
   beforeEach(async () => {
     vi.resetModules();
     const mod = await import("../rate-limit");
     checkRateLimit = mod.checkRateLimit;
-    resetRateLimit = mod.resetRateLimit;
+    refundAttempt = mod.refundAttempt;
   });
 
   it("should allow requests under the limit", () => {
@@ -37,13 +37,20 @@ describe("rate-limit", () => {
     expect(resultB.allowed).toBe(true);
   });
 
-  it("should reset after calling resetRateLimit", () => {
-    for (let i = 0; i < 10; i++) {
-      checkRateLimit("reset-ip");
-    }
-    expect(checkRateLimit("reset-ip").allowed).toBe(false);
+  it("une connexion réussie n'efface pas les échecs précédents", () => {
+    for (let i = 0; i < 9; i++) checkRateLimit("ip");
+    expect(checkRateLimit("ip").allowed).toBe(true); // 10e : réussie
+    refundAttempt("ip");
+    expect(checkRateLimit("ip").allowed).toBe(true); // reprend la place de la réussie
+    expect(checkRateLimit("ip").allowed).toBe(false);
+  });
 
-    resetRateLimit("reset-ip");
-    expect(checkRateLimit("reset-ip").allowed).toBe(true);
+  it("se débloque après 15 minutes", () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < 11; i++) checkRateLimit("ip");
+    expect(checkRateLimit("ip").allowed).toBe(false);
+    vi.advanceTimersByTime(15 * 60 * 1000 + 1);
+    expect(checkRateLimit("ip").allowed).toBe(true);
+    vi.useRealTimers();
   });
 });

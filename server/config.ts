@@ -4,6 +4,12 @@ function durationFromEnv(name: string, defaultMs: number): number {
   return Number.isInteger(value) && value > 0 ? value : defaultMs;
 }
 
+/**
+ * Nombre de proxys à nous (nginx, Caddy...) devant le serveur, qui ajoutent l'adresse du client à
+ * `x-forwarded-for`. 0 : accès direct, l'en-tête est ignoré.
+ */
+export const TRUSTED_PROXIES = Math.max(0, Math.floor(Number(process.env.TRUSTED_PROXIES) || 0));
+
 /** Pause entre la fin d'une main et la suivante. */
 export const NEXT_HAND_DELAY_MS = durationFromEnv("NEXT_HAND_DELAY_MS", 4_000);
 

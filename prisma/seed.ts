@@ -1,41 +1,34 @@
 import "dotenv/config";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../generated/prisma/client";
-import bcrypt from "bcryptjs";
+import { generatePassword, hashPassword } from "../src/lib/auth/password";
+import { prisma } from "../src/lib/db";
 
-const adapter = new PrismaBetterSqlite3({
-  url: process.env.DATABASE_URL || "file:./prisma/dev.db",
-});
-const prisma = new PrismaClient({ adapter });
+const MIN_PASSWORD_LENGTH = 12;
 
+/** Crée le premier compte admin. Son mot de passe vient de ADMIN_PASSWORD, sinon il est tiré au hasard. */
 async function main() {
-  // Create admin user
-  const adminEmail = "admin@poker.local";
-  const existing = await prisma.user.findUnique({ where: { email: adminEmail } });
-
-  if (existing) {
-    console.log("Admin already exists, skipping seed.");
+  const email = process.env.ADMIN_EMAIL || "admin@poker.local";
+  if (await prisma.user.findUnique({ where: { email } })) {
+    console.log(`Le compte ${email} existe déjà, rien à faire.`);
     return;
   }
 
-  const passwordHash = await bcrypt.hash("admin123", 10);
+  const chosen = process.env.ADMIN_PASSWORD;
+  if (chosen && chosen.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`ADMIN_PASSWORD doit faire au moins ${MIN_PASSWORD_LENGTH} caractères.`);
+  }
+  const password = chosen || generatePassword();
 
-  const admin = await prisma.user.create({
-    data: {
-      email: adminEmail,
-      passwordHash,
-      name: "Admin",
-      role: "admin",
-      chips: 99999,
-    },
+  await prisma.user.create({
+    data: { email, passwordHash: await hashPassword(password), name: "Admin", role: "admin", chips: 99999 },
   });
 
-  console.log(`Admin created: ${admin.email} (password: admin123)`);
+  console.log(`Compte admin créé : ${email}`);
+  if (!chosen) console.log(`Mot de passe : ${password} (note-le maintenant, il ne sera plus affiché)`);
 }
 
 main()
   .catch((e) => {
-    console.error(e);
-    process.exit(1);
+    console.error(e.message);
+    process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

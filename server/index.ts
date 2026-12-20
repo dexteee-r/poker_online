@@ -1,12 +1,16 @@
-// Doit être chargé avant tout import qui lit process.env au niveau module (ex: jwt.ts) :
+// Doit être chargé avant tout import qui lit process.env au niveau module (ex: db.ts, config.ts) :
 // Next.js charge .env pour ses propres routes API via app.prepare(), mais ce fichier
-// importe jwt.ts directement (hors du bundle Next), donc trop tard sinon.
+// les importe directement (hors du bundle Next), donc trop tard sinon.
 import "dotenv/config";
 import { createServer } from "node:http";
 import next from "next";
 import { Server } from "socket.io";
+import { CLIENT_IP_HEADER } from "../src/lib/auth/rate-limit";
 import { prisma } from "../src/lib/db";
 import { cancelGame, cancelInterruptedGames, openGame, settleGame } from "../src/lib/ledger";
+import { getClientIp } from "./client-ip";
+import { TRUSTED_PROXIES } from "./config";
+import { assertSafeForProduction } from "./production-checks";
 import { registerSocketHandlers } from "./socket-handlers";
 
 const dev = process.env.NODE_ENV !== "production";
@@ -15,11 +19,20 @@ const port = Number(process.env.PORT) || 3000;
 const app = next({ dev });
 const handle = app.getRequestHandler();
 
-app.prepare().then(async () => {
+async function start() {
+  if (!dev) await assertSafeForProduction(prisma);
+  await app.prepare();
+
   const refunded = await cancelInterruptedGames(prisma);
   if (refunded > 0) console.log(`> ${refunded} partie(s) interrompue(s), mises remboursées`);
 
+  let warnedAboutProxy = false;
   const httpServer = createServer((req, res) => {
+    if (!dev && TRUSTED_PROXIES === 0 && req.headers["x-forwarded-for"] && !warnedAboutProxy) {
+      warnedAboutProxy = true;
+      console.warn("> Requête passée par un proxy : règle TRUSTED_PROXIES, sinon tous les joueurs partagent la même limite de connexion.");
+    }
+    req.headers[CLIENT_IP_HEADER] = getClientIp(req, TRUSTED_PROXIES); // écrase une valeur envoyée par le client
     handle(req, res);
   });
 
@@ -33,4 +46,9 @@ app.prepare().then(async () => {
   httpServer.listen(port, () => {
     console.log(`> Ready on http://localhost:${port}`);
   });
+}
+
+start().catch((error) => {
+  console.error(`> Démarrage refusé : ${error.message}`);
+  process.exit(1);
 });
