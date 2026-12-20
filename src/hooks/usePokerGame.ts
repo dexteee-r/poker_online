@@ -30,7 +30,11 @@ export function usePokerGame(tableId: string) {
     });
     socket.on("disconnect", () => setIsConnected(false));
 
-    socket.on(SOCKET_EVENTS.GAME_STATE_UPDATE, (state: GameState) => setGameState(state));
+    socket.on(SOCKET_EVENTS.GAME_STATE_UPDATE, (state: GameState) => {
+      setGameState(state);
+      // Le nouvel état arrive avant le résultat : ne pas montrer celui de la main d'avant.
+      if (state.phase !== "showdown") setHandResult(null);
+    });
     socket.on(SOCKET_EVENTS.HAND_RESULT, (result: HandResult) => setHandResult(result));
     socket.on(SOCKET_EVENTS.GAME_OVER, (outcome: GameOutcome) => {
       isDoneRef.current = true;

@@ -9,6 +9,12 @@ const CONTENT: Record<JoinRejection, { title: string; text: string; href: string
     href: "/lobby",
     action: "Retour au Lobby",
   },
+  table_full: {
+    title: "Table complète",
+    text: "Les 6 places sont prises. Choisis une autre table, ou crée la tienne.",
+    href: "/lobby",
+    action: "Retour au Lobby",
+  },
   insufficient_chips: {
     title: "Solde insuffisant",
     text: "La partie a démarré sans toi : ton solde ne couvre pas la mise.",

@@ -1,6 +1,6 @@
 import { LogOut, Play, User } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { BUY_IN } from "@/lib/poker/constants";
+import { BUY_IN, MAX_PLAYERS } from "@/lib/poker/constants";
 import type { GameState } from "@/lib/types/game";
 
 interface WaitingRoomProps {
@@ -26,7 +26,8 @@ export function WaitingRoom({ gameState, userId, error, onStart, onLeave }: Wait
           Mise de {BUY_IN.toLocaleString("fr-FR")} jetons, prélevée au lancement. Personne ne peut entrer ensuite.
         </p>
 
-        <ul className="my-6 flex flex-col gap-2">
+        <p className="mt-6 text-sm text-zinc-400">Places prises : {players.length} sur {MAX_PLAYERS}</p>
+        <ul className="mt-2 mb-6 flex flex-col gap-2">
           {players.map((p) => (
             <li key={p.id} className="flex items-center gap-3 rounded-xl bg-zinc-950/60 border border-white/5 px-4 py-3 text-sm">
               <User size={16} className="text-zinc-500 flex-shrink-0" />

@@ -11,6 +11,7 @@ import type { GameOutcome, GameState, HandResult, TableSummary } from "../../src
 // Durées raccourcies, lues par server/config.ts au chargement.
 vi.hoisted(() => {
   process.env.NEXT_HAND_DELAY_MS = "100";
+  process.env.SHOWDOWN_DELAY_MS = "100";
   process.env.TURN_TIME_LIMIT_MS = "700";
   process.env.RECONNECT_GRACE_MS = "250";
 });
@@ -137,6 +138,21 @@ describe("connexion et diffusion", () => {
         expect(state).not.toHaveProperty("committed");
       }
     }
+  });
+
+  it("montre les mains à l'abattage, pas celle d'un joueur couché", async () => {
+    const clients = await launch("a", "b", "c");
+    const [a] = clients;
+    const folder = current(clients);
+    for (const type of ["fold", "all-in", "all-in"]) {
+      const player = current(clients);
+      player.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { type });
+      await until(() => a.results.length || current(clients) !== player);
+    }
+    await until(() => a.results.length);
+    const shown = a.results[0].revealedHands;
+    expect(shown.map((r) => r.playerId).sort()).toEqual(["a", "b", "c"].filter((id) => id !== folder.id));
+    expect(shown.every((r) => r.cards.length === 2 && r.hand.bestCards.length === 5)).toBe(true);
   });
 
   it("refuse un message malformé sans perturber la partie", async () => {
@@ -275,6 +291,14 @@ describe("salle d'attente", () => {
     await until(() => late.rejected.length);
     expect(late.rejected).toEqual(["in_progress"]);
     expect(late.states).toHaveLength(0);
+  });
+
+  it("refuse un 7e joueur", async () => {
+    for (const id of ["a", "b", "c", "d", "e", "f"]) await join(id);
+    const seventh = await open("g");
+    seventh.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table });
+    await until(() => seventh.rejected.length);
+    expect(seventh.rejected).toEqual(["table_full"]);
   });
 
   it("écarte un joueur au solde insuffisant et joue sans lui", async () => {

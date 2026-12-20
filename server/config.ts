@@ -7,6 +7,9 @@ function durationFromEnv(name: string, defaultMs: number): number {
 /** Pause entre la fin d'une main et la suivante. */
 export const NEXT_HAND_DELAY_MS = durationFromEnv("NEXT_HAND_DELAY_MS", 4_000);
 
+/** Pause plus longue quand les cartes sont montrées : il faut le temps de lire les mains. */
+export const SHOWDOWN_DELAY_MS = durationFromEnv("SHOWDOWN_DELAY_MS", 8_000);
+
 /** ENGINE-8 : délai avant fold/check automatique si le joueur dont c'est le tour n'agit pas. */
 export const TURN_TIME_LIMIT_MS = durationFromEnv("TURN_TIME_LIMIT_MS", 30_000);
 

@@ -7,6 +7,7 @@ import { io, type Socket } from "socket.io-client";
 import { LogOut, Plus, RefreshCw, Users } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
+import { MAX_PLAYERS } from "@/lib/poker/constants";
 import type { PlayerSummary } from "@/lib/types/api";
 import type { TableSummary } from "@/lib/types/game";
 
@@ -155,11 +156,11 @@ export default function LobbyPage() {
               <div className="flex items-center gap-6">
                 <div className="flex items-center gap-2 text-zinc-400 text-sm">
                   <Users size={14} />
-                  {t.playerCount}
+                  {t.playerCount}/{MAX_PLAYERS}
                 </div>
                 <button
                   onClick={() => joinTable(t.id)}
-                  disabled={!t.isSeated && (t.stage !== "lobby" || !canPay)}
+                  disabled={!t.isSeated && (t.stage !== "lobby" || !canPay || t.playerCount >= MAX_PLAYERS)}
                   className="px-5 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-bold uppercase tracking-widest rounded-full transition-all"
                 >
                   {t.isSeated ? "Revenir" : "Rejoindre"}

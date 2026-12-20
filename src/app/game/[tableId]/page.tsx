@@ -4,14 +4,15 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { LogOut, Activity, ShieldAlert } from "lucide-react";
 import { PlayingCard } from "@/components/poker/PlayingCard";
-import { PlayerSeat } from "@/components/poker/PlayerSeat";
+import { PlayerSeat, type SeatPosition } from "@/components/poker/PlayerSeat";
 import { BetControls } from "@/components/poker/BetControls";
 import { GameOverPanel } from "@/components/poker/GameOverPanel";
 import { JoinRejected } from "@/components/poker/JoinRejected";
 import { WaitingRoom } from "@/components/poker/WaitingRoom";
-import { getHighestBet } from "@/lib/poker/bets";
+import { getHighestBet, getRaiseLimits } from "@/lib/poker/bets";
+import { HAND_LABELS } from "@/lib/poker/hand-labels";
 import { usePokerGame } from "@/hooks/usePokerGame";
-import type { Card, Suit } from "@/lib/types/game";
+import type { Card, Player, Suit } from "@/lib/types/game";
 
 const SUIT_SYMBOLS: Record<Suit, string> = {
   hearts: "♥",
@@ -24,7 +25,15 @@ function toDisplayCard(card: Card) {
   return { suit: SUIT_SYMBOLS[card.suit], rank: card.rank };
 }
 
-const OPPONENT_POSITIONS = ["top-left", "top-right", "left"] as const;
+// Places des adversaires selon leur nombre, dans le sens du jeu en partant de la gauche du joueur.
+const OPPONENT_POSITIONS: Record<number, SeatPosition[]> = {
+  1: ["top"],
+  2: ["top-left", "top-right"],
+  3: ["top-left", "top", "top-right"],
+  4: ["left", "top-left", "top-right", "right"],
+  5: ["left", "top-left", "top", "top-right", "right"],
+};
+const cardKey = (card: Card) => `${card.rank}${card.suit}`;
 
 export default function GameTablePage() {
   const { tableId } = useParams<{ tableId: string }>();
@@ -78,13 +87,37 @@ export default function GameTablePage() {
 
   const heroIndex = gameState.players.findIndex((p) => p.id === userId);
   const hero = heroIndex >= 0 ? gameState.players[heroIndex] : null;
-  const opponents = gameState.players.filter((p) => p.id !== userId);
+  // Les joueurs assis après moi d'abord, pour que le tour de parole suive la table.
+  const opponents = [...gameState.players.slice(heroIndex + 1), ...gameState.players.slice(0, Math.max(heroIndex, 0))];
   const isBettingPhase = gameState.phase !== "waiting" && gameState.phase !== "showdown";
   const isMyTurn = isBettingPhase && gameState.currentPlayerIndex === heroIndex;
 
   const highestBet = getHighestBet(gameState.players);
-  const callAmount = hero ? Math.max(0, highestBet - hero.currentBet) : 0;
+  const callAmount = hero ? Math.min(hero.chips, highestBet - hero.currentBet) : 0;
+  const raiseLimits = hero ? getRaiseLimits(hero, gameState.players, gameState.minimumRaise) : null;
   const livePot = gameState.pot + gameState.players.reduce((sum, p) => sum + p.currentBet, 0);
+
+  const showdown = gameState.phase === "showdown" ? handResult : null;
+  const revealed = showdown?.revealedHands ?? [];
+  // Les 5 cartes de chaque main gagnante. Vide si tout le monde s'est couché.
+  const winningCards = new Set(showdown?.winners.flatMap((w) => w.hand?.bestCards.map(cardKey) ?? []));
+
+  function toShownCard(card: Card) {
+    return { ...toDisplayCard(card), dimmed: winningCards.size > 0 && !winningCards.has(cardKey(card)) };
+  }
+
+  function seatProps(player: Player) {
+    const shown = revealed.find((r) => r.playerId === player.id);
+    const cards = shown?.cards ?? player.hand;
+    return {
+      stack: player.chips,
+      active: isBettingPhase && gameState?.players[gameState.currentPlayerIndex]?.id === player.id,
+      isOut: player.status === "folded" || player.status === "eliminated",
+      handLabel: shown && HAND_LABELS[shown.hand.rank],
+      amountWon: showdown?.winners.find((w) => w.playerId === player.id)?.amountWon,
+      cards: cards.length > 0 ? cards.map(toShownCard) : undefined,
+    };
+  }
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100 p-2 md:p-6 flex flex-col gap-4 md:gap-6 font-sans selection:bg-emerald-500/30 overflow-hidden relative">
@@ -115,23 +148,25 @@ export default function GameTablePage() {
       {/* Main Game Area */}
       <div className="relative flex-1 max-w-[1400px] mx-auto w-full flex flex-col lg:grid lg:grid-cols-12 gap-6 z-10 h-full">
         {/* The Table */}
-        <div className="col-span-12 lg:col-span-9 relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[400px] flex-1 backdrop-blur-sm">
-          {gameState.phase === "showdown" && handResult && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-zinc-900/90 border border-emerald-500/30 rounded-2xl px-6 py-3 text-center z-30">
-              {/* Avec des side pots, chaque gagnant peut remporter un montant différent. */}
-              {handResult.winners.map((w) => (
-                <p key={w.playerId} className="text-emerald-400 font-bold uppercase tracking-wider text-sm">
-                  {gameState.players.find((p) => p.id === w.playerId)?.name ?? "?"} remporte ${w.amountWon}
-                </p>
+        <div className="col-span-12 lg:col-span-9 relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[460px] flex-1 backdrop-blur-sm">
+          {/* Community Cards */}
+          <div className="relative z-10">
+            <div className="flex gap-1.5 md:gap-3">
+              {gameState.communityCards.map((card, i) => (
+                <PlayingCard key={i} {...toShownCard(card)} delay={i * 150} />
               ))}
             </div>
-          )}
-
-          {/* Community Cards */}
-          <div className="flex gap-2 md:gap-4 z-10 -mt-8">
-            {gameState.communityCards.map((card, i) => (
-              <PlayingCard key={i} {...toDisplayCard(card)} delay={i * 150} />
-            ))}
+            {showdown && (
+              <div role="status" className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-max max-w-[90vw] text-center text-sm font-bold text-emerald-400">
+                {/* Avec des side pots, chaque gagnant peut remporter un montant différent. */}
+                {showdown.winners.map((w) => (
+                  <p key={w.playerId}>
+                    {gameState.players.find((p) => p.id === w.playerId)?.name ?? "?"} remporte ${w.amountWon.toLocaleString()}
+                    {w.hand && ` · ${HAND_LABELS[w.hand.rank]}`}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Players */}
@@ -139,21 +174,12 @@ export default function GameTablePage() {
             <PlayerSeat
               position="bottom"
               isUser
-              stack={hero.chips}
               name={`You (${hero.name})`}
-              active={isMyTurn}
-              cards={hero.hand.length > 0 ? hero.hand.map(toDisplayCard) : undefined}
+              {...seatProps(hero)}
             />
           )}
-          {opponents.slice(0, OPPONENT_POSITIONS.length).map((p, i) => (
-            <PlayerSeat
-              key={p.id}
-              position={OPPONENT_POSITIONS[i]}
-              stack={p.chips}
-              name={p.name}
-              active={gameState.currentPlayerIndex === gameState.players.findIndex((pl) => pl.id === p.id)}
-              cards={p.hand.length > 0 ? p.hand.map(toDisplayCard) : undefined}
-            />
+          {opponents.map((p, i) => (
+            <PlayerSeat key={p.id} position={OPPONENT_POSITIONS[opponents.length][i]} name={p.name} {...seatProps(p)} />
           ))}
         </div>
 
@@ -186,14 +212,16 @@ export default function GameTablePage() {
         </p>
       )}
 
-      {/* Action Bar */}
-      {hero && isBettingPhase && hero.status !== "eliminated" && (
-        <div className={isMyTurn ? "" : "opacity-40 pointer-events-none"}>
+      {/* Action Bar : toujours en place, pour que la table ne change pas de taille entre deux mains */}
+      {hero && hero.status !== "eliminated" && (
+        <div inert={!isMyTurn} className={isMyTurn ? "" : "opacity-40 pointer-events-none"}>
           <BetControls
             betSize={betSize}
             onBetSizeChange={setBetSize}
             pot={livePot}
-            heroStack={hero.chips}
+            highestBet={highestBet}
+            raiseLimits={raiseLimits}
+            step={gameState.smallBlind}
             callAmount={callAmount}
             onFold={fold}
             onCall={() => (callAmount > 0 ? call() : check())}

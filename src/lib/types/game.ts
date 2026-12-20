@@ -105,4 +105,4 @@ export interface GameOutcome {
   results: { playerId: string; name: string; finalChips: number; result: "win" | "loss" }[];
 }
 
-export type JoinRejection = "in_progress" | "insufficient_chips";
+export type JoinRejection = "in_progress" | "insufficient_chips" | "table_full";

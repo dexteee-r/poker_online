@@ -4,7 +4,7 @@ import { getHighestBet } from "../src/lib/poker/bets";
 import { SOCKET_EVENTS } from "../src/lib/socket/events";
 import type { GameOutcome, GameState, JoinRejection, PlayerAction, ServerGameState } from "../src/lib/types/game";
 import type { ApplyActionResult } from "../src/lib/poker/game-state";
-import { NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, TURN_TIME_LIMIT_MS } from "./config";
+import { NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_DELAY_MS, TURN_TIME_LIMIT_MS } from "./config";
 import {
   applyPlayerAction,
   beginStart,
@@ -81,11 +81,11 @@ async function broadcastTableState(io: Server, tableId: string, state: ServerGam
   scheduleTurnTimer(io, tableId, state);
 }
 
-function scheduleNextHand(io: Server, tableId: string): void {
+function scheduleNextHand(io: Server, tableId: string, delayMs: number): void {
   setTimeout(() => {
     const next = startNextHand(tableId);
     if (next && !endTableIfOver(io, tableId)) void publishOutcome(io, tableId, next);
-  }, NEXT_HAND_DELAY_MS);
+  }, delayMs);
 }
 
 /**
@@ -96,7 +96,8 @@ async function publishOutcome(io: Server, tableId: string, outcome: ApplyActionR
   await broadcastTableState(io, tableId, outcome.state);
   if (outcome.handResult) {
     io.to(`table:${tableId}`).emit(SOCKET_EVENTS.HAND_RESULT, outcome.handResult);
-    scheduleNextHand(io, tableId);
+    const cardsShown = outcome.handResult.revealedHands.length > 0;
+    scheduleNextHand(io, tableId, cardsShown ? SHOWDOWN_DELAY_MS : NEXT_HAND_DELAY_MS);
   }
 }
 
@@ -301,9 +302,8 @@ export function registerSocketHandlers(io: Server, gameLedger: GameLedger): void
       if (typeof tableId !== "string" || !tableId) return;
       const room = `table:${tableId}`;
       const state = joinTable(tableId, socket.data.userId as string, socket.data.userName as string);
-      if (!state) {
-        const reason: JoinRejection = "in_progress";
-        socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason });
+      if (typeof state === "string") {
+        socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason: state });
         return;
       }
       // Aucun `await` avant d'être assis : un autre message du même client pourrait

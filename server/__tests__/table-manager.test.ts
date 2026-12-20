@@ -59,10 +59,19 @@ describe("table-manager", () => {
 
   it("refuse les retardataires, pas un joueur qui revient", () => {
     play("a", "b", "c");
-    expect(joinTable(table, "tard", "tard")).toBeNull();
+    expect(joinTable(table, "tard", "tard")).toBe("in_progress");
     removePlayer(table, "c");
-    expect(joinTable(table, "c", "c")).not.toBeNull();
+    expect(joinTable(table, "c", "c")).toHaveProperty("players");
     expect(current().players).toHaveLength(3);
+  });
+
+  it("6 places, et un départ en salle d'attente en libère une", () => {
+    sit("a", "b", "c", "d", "e", "f");
+    expect(joinTable(table, "g", "g")).toBe("table_full");
+    expect(joinTable(table, "a", "a")).toHaveProperty("players"); // déjà assis : il revient
+    removePlayer(table, "b");
+    expect(joinTable(table, "g", "g")).toHaveProperty("players");
+    expect(current().players).toHaveLength(6);
   });
 
   it("le créateur qui quitte la salle d'attente passe la main au suivant", () => {

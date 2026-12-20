@@ -1,5 +1,5 @@
-import { BUY_IN } from "../src/lib/poker/constants";
-import type { GameOutcome, Player, ServerGameState, TableSummary } from "../src/lib/types/game";
+import { BUY_IN, MAX_PLAYERS } from "../src/lib/poker/constants";
+import type { GameOutcome, JoinRejection, Player, ServerGameState, TableSummary } from "../src/lib/types/game";
 import { getNextDealerIndex } from "../src/lib/poker/table";
 import {
   applyAction,
@@ -134,9 +134,10 @@ function dealOrWait(state: ServerGameState, rotateDealer: boolean): ApplyActionR
 
 /**
  * Assoit un joueur dans la salle d'attente, ou lui rend sa place et son tapis s'il revient.
- * Rend null si la partie est déjà lancée sans lui : pas de retardataires.
+ * Rend le motif du refus si la partie est lancée sans lui (pas de retardataires) ou si la table
+ * est pleine.
  */
-export function joinTable(tableId: string, playerId: string, name: string): ServerGameState | null {
+export function joinTable(tableId: string, playerId: string, name: string): ServerGameState | JoinRejection {
   let state = getOrCreateTable(tableId);
 
   const seated = state.players.find((p) => p.id === playerId);
@@ -149,7 +150,8 @@ export function joinTable(tableId: string, playerId: string, name: string): Serv
       state = { ...state, players };
     }
   } else {
-    if (state.stage !== "lobby") return null;
+    if (state.stage !== "lobby") return "in_progress";
+    if (state.players.length >= MAX_PLAYERS) return "table_full";
     const newPlayer: Player = {
       id: playerId,
       name,
