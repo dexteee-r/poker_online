@@ -10,6 +10,7 @@ import { ChipStack } from "@/components/poker/ChipStack";
 import { AllInBanner, TurnBanner, WinCelebration, WinVideo } from "@/components/fx/FxEffects";
 import { usePreloadFxVideos } from "@/lib/fx/video-store";
 import { SoundControls } from "@/components/fx/SoundControls";
+import { Brand } from "@/components/layout/Brand";
 import { allInPlayers, winningRank, winTier } from "@/lib/fx/game-events";
 import { useBackgroundMusic } from "@/lib/fx/sound-player";
 import { useChipFlights } from "@/hooks/useChipFlights";
@@ -29,7 +30,7 @@ import { usePokerGame } from "@/hooks/usePokerGame";
 import type { Card, Player } from "@/lib/types/game";
 
 const NAV_BUTTON =
-  "flex items-center gap-2 p-2.5 md:px-4 md:py-2 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all";
+  "flex h-9 items-center gap-2 px-2.5 md:px-3.5 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400";
 
 function toDisplayCard(card: Card) {
   return { suit: SUIT_SYMBOLS[card.suit], rank: card.rank };
@@ -174,35 +175,34 @@ export default function GameTablePage() {
       {/* Background Ambient Glow */}
       <div className="absolute top-1/2 left-1/3 w-[800px] h-[800px] bg-emerald-900/10 blur-[150px] rounded-full pointer-events-none transform -translate-x-1/2 -translate-y-1/2" />
 
-      {/* Top Bar */}
-      {/* Au-dessus de la zone de jeu : le menu du son s'ouvre par-dessus les colonnes de droite. */}
-      <nav className="relative flex justify-between items-center max-w-[1700px] mx-auto w-full z-30">
-        <div className="flex flex-col md:flex-row gap-2 md:gap-8 items-baseline">
-          <h1 className="text-xl md:text-2xl font-black tracking-tighter uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-500">
-            The High Roller
-          </h1>
-          <div className="flex gap-4 text-[10px] md:text-xs font-mono text-zinc-500 uppercase tracking-widest bg-zinc-900/50 px-3 py-1.5 rounded-full border border-white/5">
-            <span>Blinds: {gameState.smallBlind}/{gameState.bigBlind}</span>
-            <span className="hidden md:inline">|</span>
-            <span>Pot: <span className="text-emerald-400">${livePot.toLocaleString()}</span></span>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={() => setOpenDialog("history")} aria-label="Historique" className={`lg:hidden ${NAV_BUTTON}`}>
-            <Activity size={14} />
+      {/* Barre de la table. Au-dessus de la zone de jeu : le menu du son s'ouvre par-dessus les colonnes. */}
+      <header className="relative z-30 mx-auto flex w-full max-w-[1700px] items-center gap-3 md:gap-6">
+        <span className="hidden sm:block"><Brand /></span>
+        <h1 className="sr-only">Table {gameState.id}</h1>
+        <p className="flex items-center gap-3 rounded-full border border-white/5 bg-zinc-900/60 px-3 py-1.5 font-mono text-[11px] md:text-xs text-zinc-400">
+          <span className="hidden max-w-[140px] truncate font-sans font-bold text-zinc-200 md:inline">{gameState.id}</span>
+          <span className="hidden h-3 w-px bg-white/10 md:inline" aria-hidden />
+          <span>Blindes {gameState.smallBlind}/{gameState.bigBlind}</span>
+          <span className="h-3 w-px bg-white/10" aria-hidden />
+          <span>Pot <span className="font-bold text-emerald-400">{livePot.toLocaleString("fr-FR")}</span></span>
+        </p>
+        <div role="toolbar" aria-label="Outils de la table" className="ml-auto flex items-center gap-2">
+          <button onClick={() => setOpenDialog("history")} aria-haspopup="dialog" aria-label="Historique de la main" title="Historique de la main" className={`lg:hidden ${NAV_BUTTON}`}>
+            <Activity size={14} aria-hidden />
             <span className="hidden md:inline">Historique</span>
           </button>
-          <button onClick={() => setOpenDialog("hands")} aria-label="Combinaisons" className={`xl:hidden ${NAV_BUTTON}`}>
-            <Info size={14} />
+          <button onClick={() => setOpenDialog("hands")} aria-haspopup="dialog" aria-label="Les combinaisons" title="Les combinaisons" className={`xl:hidden ${NAV_BUTTON}`}>
+            <Info size={14} aria-hidden />
             <span className="hidden md:inline">Combinaisons</span>
           </button>
           <SoundControls buttonClassName={NAV_BUTTON} />
-          <button onClick={handleLeave} aria-label="Quitter la table" className={`${NAV_BUTTON} hover:!text-rose-400`}>
-            <LogOut size={14} />
+          <span className="mx-1 hidden h-6 w-px bg-white/10 sm:block" aria-hidden />
+          <button onClick={handleLeave} aria-label="Quitter la table" title="Quitter la table" className={`${NAV_BUTTON} !text-rose-300 hover:!bg-rose-500/10 hover:!text-rose-200`}>
+            <LogOut size={14} aria-hidden />
             <span className="hidden md:inline">Quitter</span>
           </button>
         </div>
-      </nav>
+      </header>
 
       {openDialog && (
         <Dialog

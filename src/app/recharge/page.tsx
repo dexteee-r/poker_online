@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Coins, Loader2 } from "lucide-react";
+import { Coins, Loader2 } from "lucide-react";
+import { SiteHeader } from "@/components/layout/SiteHeader";
+import { ACCOUNT_CHANGED_EVENT } from "@/lib/navigation";
 import { GlassCard } from "@/components/ui/GlassCard";
 import type { PlayerSummary } from "@/lib/types/api";
 
@@ -29,6 +30,7 @@ export default function RechargePage() {
     try {
       const body = await fetch("/api/player/recharge", { method: "POST" }).then((res) => res.json());
       if (body.data) setSummary(body.data);
+      if (body.success) window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT)); // solde de la barre du haut
       setMessage(
         body.success ? { ok: true, text: "Mise rechargée, tu peux rejouer." } : { ok: false, text: body.error }
       );
@@ -40,12 +42,10 @@ export default function RechargePage() {
   }
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-zinc-100 font-sans flex items-center justify-center p-6">
+    <>
+    <SiteHeader />
+    <main id="contenu" className="min-h-[calc(100vh-4rem)] bg-zinc-950 text-zinc-100 font-sans flex items-center justify-center p-6">
       <div className="w-full max-w-md flex flex-col gap-4">
-        <Link href="/lobby" className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white transition-colors self-start">
-          <ArrowLeft size={16} /> Lobby
-        </Link>
-
         <GlassCard>
           <h1 className="flex items-center gap-3 text-2xl font-black text-white">
             <Coins size={24} className="text-amber-400" /> Recharge
@@ -97,5 +97,6 @@ export default function RechargePage() {
         </GlassCard>
       </div>
     </main>
+    </>
   );
 }

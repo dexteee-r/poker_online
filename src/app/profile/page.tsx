@@ -1,15 +1,12 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  User, Shield, Activity, Wallet, KeyRound,
-  History, LogOut, AlertTriangle,
-  Coins, Crosshair, Zap, Loader2, PlayCircle,
-} from "lucide-react";
+import { User, Shield, Wallet, KeyRound, AlertTriangle, Coins, Crosshair, Loader2 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { NavPill } from "@/components/ui/NavPill";
+import { SiteHeader } from "@/components/layout/SiteHeader";
+import { ACCOUNT_CHANGED_EVENT } from "@/lib/navigation";
 import { NameEditor } from "@/components/profile/NameEditor";
 import type { AuthUser, PlayerSummary } from "@/lib/types/api";
 
@@ -94,7 +91,6 @@ function OverviewGrid({ user, summary, onRenamed }: { user: AuthUser; summary: P
 
 export default function ProfilePage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("overview");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,50 +113,36 @@ export default function ProfilePage() {
       .catch(() => {}); // le profil reste lisible sans le bilan
   }, [router]);
 
-  const handleLogout = useCallback(async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
-  }, [router]);
-
   if (loading || !user) {
     return (
-      <div className="min-h-screen bg-[#050505] flex items-center justify-center">
-        <Loader2 size={32} className="text-emerald-500 animate-spin" />
-      </div>
+      <>
+        <SiteHeader />
+        <div className="min-h-[calc(100vh-4rem)] bg-[#050505] flex items-center justify-center">
+          <Loader2 size={32} className="text-emerald-500 animate-spin" aria-label="Chargement" />
+        </div>
+      </>
     );
   }
 
   return (
+    <>
+    <SiteHeader />
     <div className="min-h-screen bg-[#050505] text-zinc-100 font-sans selection:bg-emerald-500/30 relative overflow-hidden flex flex-col items-center">
       {/* Background */}
       <div className="fixed top-[-20%] left-1/2 -translate-x-1/2 w-[1200px] h-[800px] bg-emerald-900/10 blur-[150px] rounded-full pointer-events-none z-0" />
 
-      {/* Floating Nav */}
-      <nav className="fixed top-6 z-50 w-full max-w-3xl px-4">
-        <div className="bg-zinc-900/60 backdrop-blur-2xl border border-white/10 rounded-full p-2 flex justify-between shadow-[0_20px_40px_rgba(0,0,0,0.5)]">
-          <div className="flex gap-1">
-            <NavPill icon={PlayCircle} label="Play" active={false} onClick={() => router.push("/lobby")} />
-            <NavPill icon={Activity} label="Command" active={activeTab === "overview"} onClick={() => setActiveTab("overview")} />
-            <NavPill icon={History} label="History" active={activeTab === "history"} onClick={() => setActiveTab("history")} />
-            <NavPill icon={Wallet} label="Ledger" active={activeTab === "ledger"} onClick={() => setActiveTab("ledger")} />
-          </div>
-          <button onClick={handleLogout} className="flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold uppercase tracking-widest text-rose-500 hover:bg-rose-500/10 transition-colors">
-            <LogOut size={16} />
-            <span className="hidden md:block">Disconnect</span>
-          </button>
-        </div>
-      </nav>
 
-      <main className="relative z-10 w-full max-w-[1200px] pt-32 pb-16 px-6">
-        {activeTab === "overview" && <OverviewGrid user={user} summary={summary} onRenamed={(name) => setUser({ ...user, name })} />}
+      <main id="contenu" className="relative z-10 w-full max-w-[1200px] pt-8 pb-16 px-6">
+        <h1 className="mb-6 text-2xl md:text-3xl font-black tracking-tight text-white">Profil</h1>
+        <OverviewGrid
+          user={user}
+          summary={summary}
+          onRenamed={(name) => {
+            setUser({ ...user, name });
+            window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT)); // pseudo de la barre du haut
+          }}
+        />
 
-        {(activeTab === "ledger" || activeTab === "history") && (
-          <div className="w-full h-[600px] bg-zinc-900/40 backdrop-blur-2xl border border-white/5 rounded-3xl flex flex-col items-center justify-center text-zinc-500">
-            <Zap size={48} className="text-zinc-800 mb-6" />
-            <div className="font-mono text-sm uppercase tracking-widest mb-2">Encrypted Module</div>
-            <div className="text-xs text-zinc-600">This sector is currently offline.</div>
-          </div>
-        )}
 
         <div className="mt-8 bg-zinc-900/30 border border-blue-500/20 rounded-2xl p-4 flex items-start md:items-center gap-4 max-w-3xl mx-auto">
           <AlertTriangle size={18} className="text-blue-500 flex-shrink-0 mt-0.5 md:mt-0" />
@@ -170,5 +152,6 @@ export default function ProfilePage() {
         </div>
       </main>
     </div>
+    </>
   );
 }

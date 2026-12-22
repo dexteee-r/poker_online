@@ -55,7 +55,7 @@ export function SoundControls({ buttonClassName }: { buttonClassName: string }) 
   const Icon = settings.soundOn ? Volume2 : VolumeX;
   return (
     <div ref={panelRef} className="relative">
-      <button onClick={() => setOpen(!open)} aria-label="Réglages du son" aria-expanded={open} className={buttonClassName}>
+      <button onClick={() => setOpen(!open)} aria-label="Réglages du son" title="Réglages du son" aria-expanded={open} className={buttonClassName}>
         <Icon size={14} />
         {settings.musicOn && <Music size={12} className="text-emerald-400" />}
         <span className="hidden md:inline">Son</span>

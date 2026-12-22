@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { SiteHeader } from "@/components/layout/SiteHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { CHANGELOG, CURRENT_VERSION } from "@/lib/changelog";
 
@@ -12,20 +11,11 @@ const formatDate = (iso: string) =>
 /** Version du site et changements de chaque version, la plus récente en haut. */
 export default function ChangelogPage() {
   return (
-    <main className="min-h-screen bg-zinc-950 text-zinc-100 font-sans">
-      <div className="max-w-[720px] mx-auto w-full px-6 pt-10 pb-16 flex flex-col gap-6">
-        <nav className="flex justify-between items-center">
-          <h1 className="text-xl md:text-2xl font-black tracking-tighter uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-500">
-            Nouveautés
-          </h1>
-          <Link
-            href="/lobby"
-            className="flex items-center gap-2 px-4 py-2 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all"
-          >
-            <ArrowLeft size={14} />
-            Lobby
-          </Link>
-        </nav>
+    <>
+    <SiteHeader />
+    <main id="contenu" className="min-h-screen bg-zinc-950 text-zinc-100 font-sans">
+      <div className="max-w-[720px] mx-auto w-full px-6 pt-8 pb-16 flex flex-col gap-6">
+        <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white">Nouveautés</h1>
         <p className="text-sm text-zinc-400 px-1">
           Version actuelle : <span className="font-mono font-bold text-emerald-400">{CURRENT_VERSION}</span>
         </p>
@@ -52,5 +42,6 @@ export default function ChangelogPage() {
         ))}
       </div>
     </main>
+    </>
   );
 }

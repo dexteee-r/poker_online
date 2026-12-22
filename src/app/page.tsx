@@ -1,29 +1,38 @@
 import { EyeOff, PlayCircle, Shield, Shuffle } from "lucide-react";
+import Link from "next/link";
 import { FeatureCard } from "@/components/ui/FeatureCard";
+import { Brand } from "@/components/layout/Brand";
+
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400";
 
 function Navbar() {
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-zinc-950/60 backdrop-blur-xl border-b border-white/5">
-      <div className="max-w-[1400px] mx-auto px-6 h-20 flex items-center justify-between">
-        <h1 className="text-xl md:text-2xl font-black tracking-tighter uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400">
-          The High Roller
-        </h1>
-
-        <div className="hidden md:flex absolute left-1/2 transform -translate-x-1/2 items-center gap-8 text-xs font-bold uppercase tracking-widest text-zinc-400">
-          <a href="#features" className="hover:text-emerald-400 transition-colors">Fair Play</a>
-          <a href="#legal" className="hover:text-emerald-400 transition-colors">Legal</a>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <a href="/login" className="hidden md:block text-xs font-bold uppercase tracking-widest text-zinc-300 hover:text-white transition-colors">
-            Sign In
-          </a>
-          <a href="/login" className="px-6 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-widest rounded-full transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)] border border-emerald-400/50">
-            Play Now
-          </a>
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-zinc-950/85 backdrop-blur-xl">
+      <a
+        href="#contenu"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-emerald-600 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+      >
+        Aller au contenu
+      </a>
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-6 px-4 md:px-6">
+        <Brand href="/" />
+        <nav aria-label="Sections de la page" className="hidden md:block">
+          <ul className="flex items-center gap-1 text-sm font-medium text-zinc-400">
+            <li><a href="#features" className={`rounded-lg px-3 py-2 transition-colors hover:bg-white/5 hover:text-white ${FOCUS}`}>Fair-play</a></li>
+            <li><a href="#legal" className={`rounded-lg px-3 py-2 transition-colors hover:bg-white/5 hover:text-white ${FOCUS}`}>Mentions légales</a></li>
+            <li><Link href="/nouveautes" className={`rounded-lg px-3 py-2 transition-colors hover:bg-white/5 hover:text-white ${FOCUS}`}>Nouveautés</Link></li>
+          </ul>
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          <Link href="/login" className={`hidden rounded-full px-4 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/5 hover:text-white sm:block ${FOCUS}`}>
+            Se connecter
+          </Link>
+          <Link href="/login" className={`rounded-full border border-emerald-400/50 bg-emerald-600 px-5 py-2 text-sm font-bold text-white shadow-[0_0_20px_rgba(16,185,129,0.2)] transition-colors hover:bg-emerald-500 ${FOCUS}`}>
+            Jouer
+          </Link>
         </div>
       </div>
-    </nav>
+    </header>
   );
 }
 
@@ -67,7 +76,7 @@ export default function LandingPage() {
 
       <Navbar />
 
-      <main className="relative z-10 pt-20">
+      <main id="contenu" className="relative z-10 pt-16">
         {/* Hero */}
         <section className="pt-32 pb-24 px-6 max-w-[1400px] mx-auto flex flex-col items-center text-center">
           <div className="inline-flex items-center gap-3 px-4 py-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-xl mb-10 shadow-lg">

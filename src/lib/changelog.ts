@@ -12,6 +12,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.8.0",
+    date: "2026-12-22",
+    title: "Une vraie barre de navigation",
+    changes: [
+      "La même barre en haut de toutes les pages : Jouer, Profil, Recharge, Nouveautés (et Admin pour l'admin), avec la page où tu es soulignée.",
+      "Ton solde et ton pseudo sont toujours visibles, et la déconnexion est à portée de clic.",
+      "Sur téléphone, les liens passent dans un menu.",
+      "La barre de la table affiche son nom, les blindes et le pot ; les boutons ont une bulle d'aide.",
+      "Les onglets vides du profil ont disparu.",
+    ],
+  },
+  {
     version: "0.7.0",
     date: "2026-12-22",
     title: "Une voix, de vrais jetons, et la suite fêtée",
