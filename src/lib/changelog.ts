@@ -12,6 +12,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.7.0",
+    date: "2026-12-22",
+    title: "Une voix annonce la combinaison gagnante",
+    changes: [
+      "À la fin de la main, une voix féminine dit en français le nom de la combinaison gagnante.",
+      "Sur grand écran, les combinaisons ont leur propre colonne, à droite de l'historique, avec les explications et les cartes d'exemple.",
+      "Le menu du son n'est plus caché par l'historique.",
+    ],
+  },
+  {
     version: "0.6.0",
     date: "2026-12-22",
     title: "La mascotte fête les victoires",

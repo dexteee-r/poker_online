@@ -13,6 +13,11 @@ function current(): FxSettings {
   return settings;
 }
 
+/** Réglages du moment, hors composant React. */
+export function currentFxSettings(): FxSettings {
+  return current();
+}
+
 export function updateFxSettings(change: Partial<FxSettings>): void {
   settings = { ...current(), ...change };
   try {

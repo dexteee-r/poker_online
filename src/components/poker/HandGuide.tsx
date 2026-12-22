@@ -4,8 +4,6 @@ import type { HandRank } from "@/lib/types/game";
 import { MiniCard } from "./MiniCard";
 
 interface HandGuideProps {
-  /** Version courte pour la colonne de la table : sans les explications. */
-  compact?: boolean;
   /** Combinaison que le joueur tient en ce moment, mise en avant. */
   current?: HandRank | null;
 }
@@ -21,33 +19,11 @@ function PowerBar({ power }: { power: number }) {
 }
 
 /** Aide-mémoire : les combinaisons et leur puissance. */
-export function HandGuide({ compact = false, current = null }: HandGuideProps) {
-  if (compact) {
-    // Une ligne par combinaison : la colonne est trop étroite pour les cartes d'exemple.
-    return (
-      <ol className="flex flex-col">
-        {HAND_GUIDE.map(({ rank, power }) => {
-          const isCurrent = rank === current;
-          return (
-            <li
-              key={rank}
-              aria-current={isCurrent || undefined}
-              className={`flex items-center justify-between gap-2 rounded-md px-2 py-[3px] ${isCurrent ? "bg-emerald-500/15 ring-1 ring-emerald-500/50" : ""}`}
-            >
-              <span className={`truncate text-xs ${isCurrent ? "font-bold text-emerald-300" : "text-zinc-300"}`}>
-                {HAND_LABELS[rank]}
-                {isCurrent && <span className="sr-only"> (ta main)</span>}
-              </span>
-              <PowerBar power={power} />
-            </li>
-          );
-        })}
-      </ol>
-    );
-  }
-
+export function HandGuide({ current = null }: HandGuideProps) {
+  // Mise en page selon la place disponible (requête de conteneur) : la colonne de la table est étroite,
+  // la fenêtre de dialogue plus large.
   return (
-    <>
+    <div className="@container">
       <p className="text-sm text-zinc-400">
         Ta main est la meilleure combinaison de 5 cartes parmi tes 2 cartes et les 5 cartes communes. De la plus forte à
         la plus faible :
@@ -58,7 +34,7 @@ export function HandGuide({ compact = false, current = null }: HandGuideProps) {
           <li
             key={rank}
             aria-current={rank === current || undefined}
-            className={`flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6 ${rank === current ? "bg-emerald-500/10 -mx-2 px-2 rounded-lg" : ""}`}
+            className={`flex flex-col gap-2 py-3 @md:flex-row @md:items-center @md:justify-between @md:gap-6 ${rank === current ? "bg-emerald-500/10 -mx-2 px-2 rounded-lg" : ""}`}
           >
             <div>
               <h3 className="flex items-center gap-3 font-bold text-white">
@@ -79,6 +55,6 @@ export function HandGuide({ compact = false, current = null }: HandGuideProps) {
         À combinaison égale, les cartes les plus hautes gagnent : une paire de rois bat une paire de 10. Si tout est égal,
         le pot est partagé. Les couleurs ♠ ♥ ♦ ♣ ont toutes la même valeur.
       </p>
-    </>
+    </div>
   );
 }

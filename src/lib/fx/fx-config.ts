@@ -20,6 +20,10 @@ export type SoundName = (typeof SOUND_NAMES)[number];
 
 /** Moments qui peuvent avoir une animation fournie : chaque combinaison gagnante, le tapis, son tour. */
 export type AnimationName = HandRank | "victoire" | "tapis" | "tour";
+const HAND_RANKS: readonly HandRank[] = [
+  "high_card", "one_pair", "two_pair", "three_of_a_kind", "straight", "flush",
+  "full_house", "four_of_a_kind", "straight_flush", "royal_flush",
+];
 const ANIMATION_NAMES: readonly AnimationName[] = [
   "victoire", "high_card", "one_pair", "two_pair", "three_of_a_kind", "straight", "flush",
   "full_house", "four_of_a_kind", "straight_flush", "royal_flush", "tapis", "tour",
@@ -32,6 +36,8 @@ export interface FxAnimation {
 
 export interface FxConfig {
   sounds: Partial<Record<SoundName, string>>;
+  /** Enregistrement qui annonce chaque combinaison gagnante. Absent : voix de synthèse du navigateur. */
+  voices: Partial<Record<HandRank, string>>;
   animations: Partial<Record<AnimationName, FxAnimation>>;
 }
 
@@ -47,14 +53,20 @@ const fxPath = (file: string) => FX_BASE + encodeURI(file);
 
 /** Lit fx.json. Une entrée absente ou invalide est ignorée : le jeu garde alors son effet par défaut. */
 export function parseFxConfig(raw: unknown): FxConfig {
-  const config: FxConfig = { sounds: {}, animations: {} };
+  const config: FxConfig = { sounds: {}, voices: {}, animations: {} };
   if (typeof raw !== "object" || raw === null) return config;
-  const { sons, animations } = raw as Record<string, unknown>;
+  const { sons, voix, animations } = raw as Record<string, unknown>;
 
   if (typeof sons === "object" && sons !== null) {
     for (const name of SOUND_NAMES) {
       const file = (sons as Record<string, unknown>)[name];
       if (typeof file === "string" && SAFE_PATH.test(file) && SOUND_EXT.test(file)) config.sounds[name] = fxPath(file);
+    }
+  }
+  if (typeof voix === "object" && voix !== null) {
+    for (const rank of HAND_RANKS) {
+      const file = (voix as Record<string, unknown>)[rank];
+      if (typeof file === "string" && SAFE_PATH.test(file) && SOUND_EXT.test(file)) config.voices[rank] = fxPath(file);
     }
   }
   if (typeof animations === "object" && animations !== null) {

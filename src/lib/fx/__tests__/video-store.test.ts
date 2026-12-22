@@ -6,6 +6,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const config = (...srcs: string[]): FxConfig => ({
   sounds: {},
+  voices: {},
   animations: Object.fromEntries(srcs.map((src, i) => [i === 0 ? "flush" : "full_house", { src, kind: "video" }])),
 });
 

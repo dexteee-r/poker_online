@@ -168,7 +168,8 @@ export default function GameTablePage() {
       <div className="absolute top-1/2 left-1/3 w-[800px] h-[800px] bg-emerald-900/10 blur-[150px] rounded-full pointer-events-none transform -translate-x-1/2 -translate-y-1/2" />
 
       {/* Top Bar */}
-      <nav className="flex justify-between items-center max-w-[1400px] mx-auto w-full z-10">
+      {/* Au-dessus de la zone de jeu : le menu du son s'ouvre par-dessus les colonnes de droite. */}
+      <nav className="relative flex justify-between items-center max-w-[1700px] mx-auto w-full z-30">
         <div className="flex flex-col md:flex-row gap-2 md:gap-8 items-baseline">
           <h1 className="text-xl md:text-2xl font-black tracking-tighter uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-500">
             The High Roller
@@ -184,7 +185,7 @@ export default function GameTablePage() {
             <Activity size={14} />
             <span className="hidden md:inline">Historique</span>
           </button>
-          <button onClick={() => setOpenDialog("hands")} aria-label="Combinaisons" className={`lg:hidden ${NAV_BUTTON}`}>
+          <button onClick={() => setOpenDialog("hands")} aria-label="Combinaisons" className={`xl:hidden ${NAV_BUTTON}`}>
             <Info size={14} />
             <span className="hidden md:inline">Combinaisons</span>
           </button>
@@ -207,9 +208,9 @@ export default function GameTablePage() {
       )}
 
       {/* Main Game Area */}
-      <div className="relative flex-1 max-w-[1400px] mx-auto w-full flex flex-col lg:grid lg:grid-cols-12 gap-6 z-10 h-full">
+      <div className="relative flex-1 max-w-[1700px] mx-auto w-full flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_16rem_22rem] gap-6 z-10 h-full">
         {/* The Table */}
-        <div className="col-span-12 lg:col-span-9 relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[460px] flex-1 backdrop-blur-sm">
+        <div className="relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[460px] flex-1 backdrop-blur-sm">
           {/* Vidéo de victoire : sous le tableau et les sièges, qui restent lisibles par-dessus. */}
           {showdown && topWinner && (
             <WinVideo animationName={topRank ?? "victoire"} seed={`${handKey}:${showdown.winners.map((w) => w.playerId).join()}`} />
@@ -260,8 +261,8 @@ export default function GameTablePage() {
           ))}
         </div>
 
-        {/* Colonne de droite : historique de la main, puis les combinaisons */}
-        <aside className="hidden lg:flex col-span-3 flex-col gap-4 bg-zinc-900/40 backdrop-blur-xl rounded-3xl border border-white/5 p-5 shadow-2xl">
+        {/* Colonnes de droite : l'historique de la main, puis les combinaisons (sur grand écran) */}
+        <aside className="hidden lg:flex flex-col gap-4 bg-zinc-900/40 backdrop-blur-xl rounded-3xl border border-white/5 p-5 shadow-2xl">
           <div className="flex items-center gap-2 text-[10px] font-mono uppercase text-zinc-500 mb-2 pb-2 border-b border-white/5">
             <Activity size={14} className="text-emerald-500" />
             Historique de la main
@@ -272,18 +273,25 @@ export default function GameTablePage() {
               <HandHistory events={gameState.history} players={gameState.players} />
             </div>
           </div>
-          <section aria-labelledby="hand-guide-title" className="pt-3 border-t border-white/5">
-            <h2 id="hand-guide-title" className="flex items-center gap-2 text-[10px] font-mono uppercase text-zinc-500 mb-2">
-              <Info size={14} className="text-emerald-500" />
-              Combinaisons, de la plus forte à la plus faible
-            </h2>
-            <HandGuide compact current={myHandRank} />
-          </section>
         </aside>
+        <section
+          aria-labelledby="hand-guide-title"
+          className="hidden xl:flex flex-col gap-2 bg-zinc-900/40 backdrop-blur-xl rounded-3xl border border-white/5 p-5 shadow-2xl"
+        >
+          <h2 id="hand-guide-title" className="flex items-center gap-2 text-[10px] font-mono uppercase text-zinc-500 pb-2 border-b border-white/5">
+            <Info size={14} className="text-emerald-500" />
+            Les combinaisons
+          </h2>
+          <div className="relative flex-1">
+            <div className="absolute inset-0 overflow-y-auto pr-1">
+              <HandGuide current={myHandRank} />
+            </div>
+          </div>
+        </section>
       </div>
 
       {error && (
-        <p role="alert" className="max-w-[1400px] mx-auto w-full text-center text-rose-400 text-sm z-20">
+        <p role="alert" className="max-w-[1700px] mx-auto w-full text-center text-rose-400 text-sm z-20">
           {error}
         </p>
       )}

@@ -56,8 +56,8 @@ describe("fichier fx.json", () => {
   });
 
   it("fichier absent ou abîmé : aucun effet personnalisé, le jeu continue", () => {
-    expect(parseFxConfig(null)).toEqual({ sounds: {}, animations: {} });
-    expect(parseFxConfig({ sons: "oui" })).toEqual({ sounds: {}, animations: {} });
+    expect(parseFxConfig(null)).toEqual({ sounds: {}, voices: {}, animations: {} });
+    expect(parseFxConfig({ sons: "oui" })).toEqual({ sounds: {}, voices: {}, animations: {} });
   });
 });
 

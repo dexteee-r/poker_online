@@ -3,12 +3,16 @@
 import { useEffect, useRef } from "react";
 import { newHandEvents, soundsForEvents, TICK_FROM_SECONDS, winningRank, winTier } from "@/lib/fx/game-events";
 import { playSound } from "@/lib/fx/sound-player";
+import { announceHand } from "@/lib/fx/voice-player";
 import type { GameState, HandEvent, HandResult } from "@/lib/types/game";
 
 /**
  * Sons de la partie : cartes, jetons, tapis, victoire, ton tour et tic-tac des dernières secondes.
  * `myTurnKey` change à chaque nouvelle décision du joueur, null quand ce n'est pas son tour.
  */
+/** Délai entre le son de victoire et la voix qui annonce la combinaison. */
+const ANNOUNCE_DELAY_MS = 700;
+
 export function useGameSounds(gameState: GameState | null, handResult: HandResult | null, myTurnKey: string | null) {
   const previousHistory = useRef<HandEvent[] | null>(null);
 
@@ -22,7 +26,13 @@ export function useGameSounds(gameState: GameState | null, handResult: HandResul
   }, [history]);
 
   useEffect(() => {
-    if (handResult) playSound(`victoire-${winTier(winningRank(handResult))}`);
+    if (!handResult) return;
+    const rank = winningRank(handResult);
+    playSound(`victoire-${winTier(rank)}`);
+    // La voix annonce la combinaison juste après le son de victoire. Rien si tous se sont couchés.
+    if (!rank) return;
+    const timer = setTimeout(() => announceHand(rank), ANNOUNCE_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [handResult]);
 
   // Le temps restant à l'instant où le tour commence ; il est relu à chaque nouveau tour.

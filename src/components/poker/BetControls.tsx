@@ -44,7 +44,7 @@ export function BetControls({
   }
 
   return (
-    <footer className="max-w-[1400px] mx-auto w-full flex flex-col md:flex-row gap-4 md:gap-6 z-20 pb-4 h-auto md:h-32">
+    <footer className="max-w-[1700px] mx-auto w-full flex flex-col md:flex-row gap-4 md:gap-6 z-20 pb-4 h-auto md:h-32">
       {/* Fold / Call */}
       <div className="flex w-full md:w-1/3 gap-3">
         <ActionButton variant="danger" onClick={onFold}>

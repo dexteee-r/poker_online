@@ -11,6 +11,18 @@
     "victoire-legendaire": "sounds/victoire-legendaire.wav",
     "musique": "sounds/musique.wav"
   },
+  "voix": {
+    "high_card": null,
+    "one_pair": null,
+    "two_pair": null,
+    "three_of_a_kind": null,
+    "straight": null,
+    "flush": null,
+    "full_house": null,
+    "four_of_a_kind": null,
+    "straight_flush": null,
+    "royal_flush": null
+  },
   "animations": {
     "victoire": null,
     "high_card": "victoires/high_card.mp4",
