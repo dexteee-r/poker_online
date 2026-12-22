@@ -12,6 +12,7 @@ import { usePreloadFxVideos } from "@/lib/fx/video-store";
 import { SoundControls } from "@/components/fx/SoundControls";
 import { allInPlayers, winningRank, winTier } from "@/lib/fx/game-events";
 import { useBackgroundMusic } from "@/lib/fx/sound-player";
+import { useChipFlights } from "@/hooks/useChipFlights";
 import { useGameSounds } from "@/hooks/useGameSounds";
 import { GameOverPanel } from "@/components/poker/GameOverPanel";
 import { HandGuide } from "@/components/poker/HandGuide";
@@ -83,6 +84,12 @@ export default function GameTablePage() {
   const myTurnKey =
     isBetting && heroSeat >= 0 && gameState.currentPlayerIndex === heroSeat ? `${gameState.phase}:${gameState.history.length}` : null;
   useGameSounds(gameState, handResult, myTurnKey);
+  // Jetons qui volent : mises vers le pot en fin de tour, pot vers le gagnant en fin de main.
+  useChipFlights({
+    handKey: JSON.stringify(gameState?.history[0] ?? null),
+    bets: Object.fromEntries((gameState?.players ?? []).map((p) => [p.id, p.currentBet])),
+    winners: gameState?.phase === "showdown" && handResult ? handResult.winners.map(({ playerId, amountWon }) => ({ playerId, amountWon })) : null,
+  });
   useBackgroundMusic();
   usePreloadFxVideos();
 
@@ -219,7 +226,7 @@ export default function GameTablePage() {
           {/* Community Cards */}
           <div className="relative z-10 flex flex-col items-center gap-3">
             {/* Le pot des tours précédents. Les mises du tour en cours sont devant chaque joueur. */}
-            <div key={gameState.pot} className="motion-safe:animate-fx-bump">
+            <div key={gameState.pot} data-chip-anchor="pot" className="motion-safe:animate-fx-bump">
               <ChipStack amount={gameState.pot} label="Pot" />
             </div>
             <div className="flex gap-1.5 md:gap-3">
@@ -253,11 +260,12 @@ export default function GameTablePage() {
               position="bottom"
               isUser
               name={`You (${hero.name})`}
+              playerId={hero.id}
               {...seatProps(hero)}
             />
           )}
           {opponents.map((p, i) => (
-            <PlayerSeat key={p.id} position={OPPONENT_POSITIONS[opponents.length][i]} name={p.name} {...seatProps(p)} />
+            <PlayerSeat key={p.id} playerId={p.id} position={OPPONENT_POSITIONS[opponents.length][i]} name={p.name} {...seatProps(p)} />
           ))}
         </div>
 

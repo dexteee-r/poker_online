@@ -1,6 +1,8 @@
 // Prépare les vidéos de victoire de la mascotte pour le site, sans toucher aux originaux.
 //
-//   node scripts/prepare-victory-videos.mjs "<dossier des vidéos sources>"
+//   node scripts/prepare-victory-videos.mjs "<dossier des vidéos sources>" [straight full_house ...]
+//
+// Sans nom après le dossier, toutes les vidéos sont refaites ; sinon, seulement celles nommées.
 //
 // Pour chaque combinaison : extrait de 3 s, carré pris au centre (la mascotte reste entière et
 // grande sur téléphone), 720x720, H.264, sans son, moins de 1,5 Mo. Résultat dans
@@ -31,6 +33,7 @@ if (!sourceDir || !fs.existsSync(sourceDir)) {
   console.error('Usage : node scripts/prepare-victory-videos.mjs "<dossier des vidéos sources>"');
   process.exit(1);
 }
+const only = process.argv.slice(3);
 const outDir = path.resolve("public/fx/victoires");
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -55,6 +58,7 @@ for (const file of fs.readdirSync(sourceDir).filter((f) => f.endsWith(".mp4")).s
     console.log(`ignoré : ${file} (nom inconnu)`);
     continue;
   }
+  if (only.length > 0 && !only.includes(name)) continue;
   const output = path.join(outDir, `${name}.mp4`);
   // On monte la compression jusqu'à passer sous la limite.
   let crf = 24;

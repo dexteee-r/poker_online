@@ -6,6 +6,7 @@ import { TurnTimer } from "./TurnTimer";
 export type SeatPosition = "bottom" | "left" | "top-left" | "top" | "top-right" | "right";
 
 interface PlayerSeatProps {
+  playerId: string; // repère des jetons qui volent vers sa mise ou sa place
   position: SeatPosition;
   stack: number;
   name: string;
@@ -29,12 +30,12 @@ const positionClasses: Record<SeatPosition, string> = {
   right: "bottom-6 right-2 md:bottom-auto md:top-1/2 md:right-6 md:-translate-y-1/2",
 };
 
-export function PlayerSeat({ position, stack, name, isUser = false, active = false, turn, isOut = false, handLabel, amountWon, cards, bet = 0 }: PlayerSeatProps) {
+export function PlayerSeat({ playerId, position, stack, name, isUser = false, active = false, turn, isOut = false, handLabel, amountWon, cards, bet = 0 }: PlayerSeatProps) {
   // La mise est posée du côté du centre de la table : sous les places du haut, au-dessus des autres.
   const betBelow = position.startsWith("top");
-  const betChips = bet > 0 && (
-    // La clé change avec la mise : les jetons arrivent à chaque relance.
-    <div key={bet} className={`${betBelow ? "mt-2" : "mb-2"} motion-safe:animate-fx-chip-in`}>
+  // Toujours affichée, même vide : c'est de là que les jetons partent vers le pot.
+  const betChips = (
+    <div data-chip-anchor={`bet:${playerId}`} className={bet > 0 ? (betBelow ? "mt-2" : "mb-2") : ""}>
       <ChipStack amount={bet} label={`Mise de ${name}`} />
     </div>
   );
@@ -58,7 +59,7 @@ export function PlayerSeat({ position, stack, name, isUser = false, active = fal
       </div>
 
       {/* Player Info Panel */}
-      <div className={`
+      <div data-chip-anchor={`seat:${playerId}`} className={`
         relative px-3 md:px-4 py-2 rounded-2xl backdrop-blur-xl border transition-all duration-300 min-w-[92px] md:min-w-[100px] text-center
         ${active || amountWon ? "bg-emerald-950/80 border-emerald-500/50 shadow-[0_0_30px_rgba(16,185,129,0.2)]" : "bg-zinc-900/60 border-white/5"}
         ${isUser ? "scale-110 -translate-y-2" : ""}

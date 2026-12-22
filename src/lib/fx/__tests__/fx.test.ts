@@ -31,7 +31,6 @@ describe("fichier fx.json", () => {
       expect(bytes.includes("soun"), `${name} sans piste son`).toBe(false);
     }
     // Pas encore validées : effet par défaut.
-    expect(raw.animations.straight).toBeNull();
     expect(raw.animations.four_of_a_kind).toBeNull();
   });
 

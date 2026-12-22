@@ -14,8 +14,11 @@ export const CHANGELOG: Release[] = [
   {
     version: "0.7.0",
     date: "2026-12-22",
-    title: "Une voix annonce la combinaison gagnante",
+    title: "Une voix, de vrais jetons, et la suite fêtée",
     changes: [
+      "De vrais jetons de casino sur la table : ils tombent en cascade sur la mise et le montant défile.",
+      "En fin de tour, les mises volent jusqu'au pot ; à la fin de la main, le pot vole jusqu'au gagnant.",
+      "La suite a enfin sa vidéo de victoire.",
       "À la fin de la main, une voix féminine dit en français le nom de la combinaison gagnante.",
       "Sur grand écran, les combinaisons ont leur propre colonne, à droite de l'historique, avec les explications et les cartes d'exemple.",
       "Le menu du son n'est plus caché par l'historique.",
