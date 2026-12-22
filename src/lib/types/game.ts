@@ -1,4 +1,5 @@
 // Types partagés pour le jeu de poker
+import type { TableSettings } from "../poker/table-settings";
 
 export type Suit = "hearts" | "diamonds" | "clubs" | "spades";
 export type Rank =
@@ -53,6 +54,7 @@ export interface GameState {
   bigBlind: number;
   minimumRaise: number;
   history: HandEvent[]; // main en cours
+  settings: TableSettings;
   // Temps du joueur dont c'est le tour. Durée restante plutôt qu'une heure : les horloges diffèrent.
   turn: { endsInMs: number; limitMs: number } | null;
 }
@@ -108,11 +110,13 @@ export interface TableSummary {
   playerCount: number;
   stage: TableStage;
   isSeated: boolean; // le joueur qui demande la liste a déjà sa place
+  settings: TableSettings;
 }
 
 // Bilan d'une partie terminée
 export interface GameOutcome {
   gameId: string;
+  buyIn: number;
   winnerId: string | null;
   results: { playerId: string; name: string; finalChips: number; result: "win" | "loss" }[];
 }

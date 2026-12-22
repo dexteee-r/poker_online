@@ -1,6 +1,5 @@
 import { LogOut, Play, User } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { BUY_IN, MAX_PLAYERS } from "@/lib/poker/constants";
 import type { GameState } from "@/lib/types/game";
 
 interface WaitingRoomProps {
@@ -13,7 +12,7 @@ interface WaitingRoomProps {
 
 /** Salle d'attente : les joueurs s'installent, le créateur de la table lance la partie. */
 export function WaitingRoom({ gameState, userId, error, onStart, onLeave }: WaitingRoomProps) {
-  const { players, hostId, stage } = gameState;
+  const { players, hostId, stage, settings } = gameState;
   const host = players.find((p) => p.id === hostId);
   const isHost = hostId === userId;
   const enoughPlayers = players.length >= 2;
@@ -23,10 +22,13 @@ export function WaitingRoom({ gameState, userId, error, onStart, onLeave }: Wait
       <GlassCard className="w-full max-w-md">
         <h1 className="text-xl font-black text-white break-words">{gameState.id}</h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Mise de {BUY_IN.toLocaleString("fr-FR")} jetons, prélevée au lancement. Personne ne peut entrer ensuite.
+          Mise de {settings.buyIn.toLocaleString("fr-FR")} jetons, prélevée au lancement. Personne ne peut entrer ensuite.
+        </p>
+        <p className="text-sm text-zinc-400 mt-1">
+          Blinds {settings.smallBlind}/{settings.bigBlind}, {settings.turnSeconds} secondes par tour.
         </p>
 
-        <p className="mt-6 text-sm text-zinc-400">Places prises : {players.length} sur {MAX_PLAYERS}</p>
+        <p className="mt-6 text-sm text-zinc-400">Places prises : {players.length} sur {settings.maxPlayers}</p>
         <ul className="mt-2 mb-6 flex flex-col gap-2">
           {players.map((p) => (
             <li key={p.id} className="flex items-center gap-3 rounded-xl bg-zinc-950/60 border border-white/5 px-4 py-3 text-sm">

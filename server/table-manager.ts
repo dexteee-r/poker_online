@@ -1,4 +1,4 @@
-import { BUY_IN, MAX_PLAYERS } from "../src/lib/poker/constants";
+import { DEFAULT_TABLE_SETTINGS, type TableSettings } from "../src/lib/poker/table-settings";
 import type { GameOutcome, JoinRejection, Player, ServerGameState, TableSummary } from "../src/lib/types/game";
 import { getNextDealerIndex } from "../src/lib/poker/table";
 import {
@@ -12,14 +12,11 @@ import {
 } from "../src/lib/poker/game-state";
 import type { PlayerAction, ActionResult } from "../src/lib/types/game";
 
-const SMALL_BLIND = 10;
-const BIG_BLIND = 20;
-
 // État en mémoire, un seul process. Redémarrer le serveur vide les tables ; les mises des parties
 // coupées sont alors remboursées (voir cancelInterruptedGames dans ledger.ts).
 const tables = new Map<string, ServerGameState>();
 
-function createTable(tableId: string): ServerGameState {
+function createTable(tableId: string, settings: TableSettings): ServerGameState {
   return {
     id: tableId,
     stage: "lobby",
@@ -31,15 +28,16 @@ function createTable(tableId: string): ServerGameState {
     pot: 0,
     currentPlayerIndex: 0,
     dealerIndex: 0,
-    smallBlind: SMALL_BLIND,
-    bigBlind: BIG_BLIND,
-    minimumRaise: BIG_BLIND,
+    smallBlind: settings.smallBlind,
+    bigBlind: settings.bigBlind,
+    minimumRaise: settings.bigBlind,
     deck: [],
-    lastRaiseAmount: BIG_BLIND,
+    lastRaiseAmount: settings.bigBlind,
     lastAggressorIndex: -1,
     actedThisRound: [],
     committed: [],
     history: [],
+    settings,
   };
 }
 
@@ -47,10 +45,11 @@ export function getTable(tableId: string): ServerGameState | undefined {
   return tables.get(tableId);
 }
 
-export function getOrCreateTable(tableId: string): ServerGameState {
+/** `settings` ne compte que pour une nouvelle table : ceux qui arrivent ensuite ne changent rien. */
+export function getOrCreateTable(tableId: string, settings = DEFAULT_TABLE_SETTINGS): ServerGameState {
   let table = tables.get(tableId);
   if (!table) {
-    table = createTable(tableId);
+    table = createTable(tableId, settings);
     tables.set(tableId, table);
   }
   return table;
@@ -83,6 +82,7 @@ export function concludeGame(tableId: string): GameOutcome | null {
   tables.delete(tableId);
   return {
     gameId: state.gameId,
+    buyIn: state.settings.buyIn,
     winnerId,
     results: state.players.map((p) => ({
       playerId: p.id,
@@ -102,6 +102,7 @@ export function listTables(forPlayerId: string): TableSummary[] {
     playerCount: state.players.filter((p) => p.status !== "eliminated").length,
     stage: state.stage,
     isSeated: state.players.some((p) => p.id === forPlayerId),
+    settings: state.settings,
   }));
 }
 
@@ -138,8 +139,13 @@ function dealOrWait(state: ServerGameState, rotateDealer: boolean): ApplyActionR
  * Rend le motif du refus si la partie est lancée sans lui (pas de retardataires) ou si la table
  * est pleine.
  */
-export function joinTable(tableId: string, playerId: string, name: string): ServerGameState | JoinRejection {
-  let state = getOrCreateTable(tableId);
+export function joinTable(
+  tableId: string,
+  playerId: string,
+  name: string,
+  settings?: TableSettings
+): ServerGameState | JoinRejection {
+  let state = getOrCreateTable(tableId, settings);
 
   const seated = state.players.find((p) => p.id === playerId);
   if (seated) {
@@ -152,11 +158,11 @@ export function joinTable(tableId: string, playerId: string, name: string): Serv
     }
   } else {
     if (state.stage !== "lobby") return "in_progress";
-    if (state.players.length >= MAX_PLAYERS) return "table_full";
+    if (state.players.length >= state.settings.maxPlayers) return "table_full";
     const newPlayer: Player = {
       id: playerId,
       name,
-      chips: BUY_IN,
+      chips: state.settings.buyIn,
       status: "waiting",
       hand: [],
       currentBet: 0,
@@ -178,14 +184,14 @@ export function getHostId(state: ServerGameState): string | null {
  * Bloque la table le temps de prélever les mises (opération asynchrone) : plus personne ne
  * peut s'asseoir. À suivre de `launchGame` ou `reopenLobby`.
  */
-export function beginStart(tableId: string, playerId: string): { playerIds: string[] } | { error: string } {
+export function beginStart(tableId: string, playerId: string): { playerIds: string[]; buyIn: number } | { error: string } {
   const state = tables.get(tableId);
   if (state?.stage !== "lobby") return { error: "La partie est déjà lancée." };
   if (getHostId(state) !== playerId) return { error: "Seul le créateur de la table peut lancer la partie." };
   if (state.players.length < 2) return { error: "Il faut au moins 2 joueurs." };
 
   setTable(tableId, { ...state, stage: "starting" });
-  return { playerIds: state.players.map((p) => p.id) };
+  return { playerIds: state.players.map((p) => p.id), buyIn: state.settings.buyIn };
 }
 
 /** Lance la partie avec les joueurs qui ont payé. Null si la table a fermé entre-temps. */

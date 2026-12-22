@@ -6,6 +6,7 @@ import { Activity, Info, LogOut } from "lucide-react";
 import { PlayingCard } from "@/components/poker/PlayingCard";
 import { PlayerSeat, type SeatPosition } from "@/components/poker/PlayerSeat";
 import { BetControls } from "@/components/poker/BetControls";
+import { ChipStack } from "@/components/poker/ChipStack";
 import { GameOverPanel } from "@/components/poker/GameOverPanel";
 import { HandGuide } from "@/components/poker/HandGuide";
 import { HandHistory } from "@/components/poker/HandHistory";
@@ -15,6 +16,7 @@ import { JoinRejected } from "@/components/poker/JoinRejected";
 import { WaitingRoom } from "@/components/poker/WaitingRoom";
 import { getBetToMatch, getRaiseLimits } from "@/lib/poker/bets";
 import { HAND_LABELS } from "@/lib/poker/hand-labels";
+import { currentHandRank } from "@/lib/poker/current-hand";
 import { usePokerGame } from "@/hooks/usePokerGame";
 import type { Card, Player } from "@/lib/types/game";
 
@@ -98,6 +100,7 @@ export default function GameTablePage() {
   const raiseLimits = hero ? getRaiseLimits(hero, gameState) : null;
   const livePot = gameState.pot + gameState.players.reduce((sum, p) => sum + p.currentBet, 0);
 
+  const myHandRank = hero ? currentHandRank(hero.hand, gameState.communityCards) : null;
   const showdown = gameState.phase === "showdown" ? handResult : null;
   const revealed = showdown?.revealedHands ?? [];
   // Les 5 cartes de chaque main gagnante. Vide si tout le monde s'est couché.
@@ -118,6 +121,7 @@ export default function GameTablePage() {
       isOut: player.status === "folded" || player.status === "eliminated",
       handLabel: shown && HAND_LABELS[shown.hand.rank],
       amountWon: showdown?.winners.find((w) => w.playerId === player.id)?.amountWon,
+      bet: player.currentBet,
       cards: cards.length > 0 ? cards.map(toShownCard) : undefined,
     };
   }
@@ -144,7 +148,7 @@ export default function GameTablePage() {
             <Activity size={14} />
             <span className="hidden md:inline">Historique</span>
           </button>
-          <button onClick={() => setOpenDialog("hands")} aria-label="Combinaisons" className={NAV_BUTTON}>
+          <button onClick={() => setOpenDialog("hands")} aria-label="Combinaisons" className={`lg:hidden ${NAV_BUTTON}`}>
             <Info size={14} />
             <span className="hidden md:inline">Combinaisons</span>
           </button>
@@ -161,7 +165,7 @@ export default function GameTablePage() {
           notice={isMyTurn ? "C'est à toi de jouer." : undefined}
           onClose={() => setOpenDialog(null)}
         >
-          {openDialog === "hands" ? <HandGuide /> : <HandHistory events={gameState.history} players={gameState.players} />}
+          {openDialog === "hands" ? <HandGuide current={myHandRank} /> : <HandHistory events={gameState.history} players={gameState.players} />}
         </Dialog>
       )}
 
@@ -170,7 +174,9 @@ export default function GameTablePage() {
         {/* The Table */}
         <div className="col-span-12 lg:col-span-9 relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[460px] flex-1 backdrop-blur-sm">
           {/* Community Cards */}
-          <div className="relative z-10">
+          <div className="relative z-10 flex flex-col items-center gap-3">
+            {/* Le pot des tours précédents. Les mises du tour en cours sont devant chaque joueur. */}
+            <ChipStack amount={gameState.pot} label="Pot" />
             <div className="flex gap-1.5 md:gap-3">
               {gameState.communityCards.map((card, i) => (
                 <PlayingCard key={i} {...toShownCard(card)} delay={i * 150} />
@@ -198,7 +204,7 @@ export default function GameTablePage() {
           ))}
         </div>
 
-        {/* History Sidebar */}
+        {/* Colonne de droite : historique de la main, puis les combinaisons */}
         <aside className="hidden lg:flex col-span-3 flex-col gap-4 bg-zinc-900/40 backdrop-blur-xl rounded-3xl border border-white/5 p-5 shadow-2xl">
           <div className="flex items-center gap-2 text-[10px] font-mono uppercase text-zinc-500 mb-2 pb-2 border-b border-white/5">
             <Activity size={14} className="text-emerald-500" />
@@ -210,6 +216,13 @@ export default function GameTablePage() {
               <HandHistory events={gameState.history} players={gameState.players} />
             </div>
           </div>
+          <section aria-labelledby="hand-guide-title" className="pt-3 border-t border-white/5">
+            <h2 id="hand-guide-title" className="flex items-center gap-2 text-[10px] font-mono uppercase text-zinc-500 mb-2">
+              <Info size={14} className="text-emerald-500" />
+              Combinaisons, de la plus forte à la plus faible
+            </h2>
+            <HandGuide compact current={myHandRank} />
+          </section>
         </aside>
       </div>
 

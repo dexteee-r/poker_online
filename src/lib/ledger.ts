@@ -15,24 +15,25 @@ import type { GameOutcome } from "./types/game";
 export async function openGame(
   db: PrismaClient,
   tableName: string,
-  playerIds: string[]
+  playerIds: string[],
+  buyIn = BUY_IN
 ): Promise<{ gameId: string; paidIds: string[] } | null> {
   return db.$transaction(async (tx) => {
     const solvent = await tx.user.findMany({
-      where: { id: { in: playerIds }, chips: { gte: BUY_IN } },
+      where: { id: { in: playerIds }, chips: { gte: buyIn } },
       select: { id: true },
     });
     const paidIds = solvent.map((u) => u.id);
     if (paidIds.length < 2) return null;
 
     const charged = await tx.user.updateMany({
-      where: { id: { in: paidIds }, chips: { gte: BUY_IN } },
-      data: { chips: { decrement: BUY_IN } },
+      where: { id: { in: paidIds }, chips: { gte: buyIn } },
+      data: { chips: { decrement: buyIn } },
     });
     if (charged.count !== paidIds.length) throw new Error("Solde modifié pendant le lancement");
 
     const game = await tx.game.create({
-      data: { tableName, buyIn: BUY_IN, players: { create: paidIds.map((userId) => ({ userId })) } },
+      data: { tableName, buyIn, players: { create: paidIds.map((userId) => ({ userId })) } },
     });
     return { gameId: game.id, paidIds };
   });

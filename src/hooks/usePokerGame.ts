@@ -3,9 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
+import { settingsFromQuery } from "@/lib/poker/table-settings";
 import type { GameOutcome, GameState, HandResult, JoinRejection, PlayerAction } from "@/lib/types/game";
 
 const ERROR_DISPLAY_MS = 5_000;
+
+// Réglages choisis dans le Lobby, passés dans l'adresse. Ignorés si la table existe déjà.
+function join(socket: Socket, tableId: string) {
+  socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId, settings: settingsFromQuery(window.location.search) });
+}
 
 /**
  * Hook principal — pont entre l'UI et le serveur (WebSocket).
@@ -35,7 +41,7 @@ export function usePokerGame(tableId: string) {
 
     socket.on("connect", () => {
       setIsConnected(true);
-      if (!isDoneRef.current) socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId });
+      if (!isDoneRef.current) join(socket, tableId);
     });
     socket.on("disconnect", () => setIsConnected(false));
 
@@ -78,7 +84,7 @@ export function usePokerGame(tableId: string) {
     setGameState(null);
     setHandResult(null);
     setError(null);
-    socketRef.current?.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId });
+    if (socketRef.current) join(socketRef.current, tableId);
   }
 
   function fold() {

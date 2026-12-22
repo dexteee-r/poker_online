@@ -7,9 +7,28 @@ import { io, type Socket } from "socket.io-client";
 import { LogOut, Plus, RefreshCw, Users } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
-import { MAX_PLAYERS } from "@/lib/poker/constants";
+import {
+  BLIND_OPTIONS,
+  BUY_IN_OPTIONS,
+  DEFAULT_TABLE_SETTINGS,
+  isCompatible,
+  SEAT_OPTIONS,
+  settingsToQuery,
+  TURN_SECONDS_OPTIONS,
+  type TableSettings,
+} from "@/lib/poker/table-settings";
 import type { PlayerSummary } from "@/lib/types/api";
 import type { TableSummary } from "@/lib/types/game";
+
+const SELECT =
+  "w-full bg-zinc-950/50 border border-white/10 text-white text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:border-emerald-500/50";
+
+const fmt = (n: number) => n.toLocaleString("fr-FR");
+
+/** Résumé des réglages d'une table, en une ligne. */
+function describeSettings(s: TableSettings): string {
+  return `Blinds ${s.smallBlind}/${s.bigBlind} · mise ${fmt(s.buyIn)} · ${s.turnSeconds} s par tour`;
+}
 
 const DIACRITICS_PATTERN = /[̀-ͯ]/g;
 
@@ -28,6 +47,7 @@ export default function LobbyPage() {
   const router = useRouter();
   const [tables, setTables] = useState<TableSummary[]>([]);
   const [newTableName, setNewTableName] = useState("");
+  const [settings, setSettings] = useState<TableSettings>(DEFAULT_TABLE_SETTINGS);
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
@@ -70,10 +90,20 @@ export default function LobbyPage() {
     e.preventDefault();
     const slug = slugify(newTableName);
     if (!slug) return;
-    router.push(`/game/${slug}`);
+    router.push(`/game/${slug}?${settingsToQuery(settings)}`);
   }
 
-  const canPay = summary !== null && summary.chips >= summary.buyIn;
+  function chooseBlinds(index: number) {
+    const blinds = BLIND_OPTIONS[index];
+    // Une mise trop petite pour ces blinds passe à la plus petite qui convient.
+    const buyIn = isCompatible(settings.buyIn, blinds.bigBlind)
+      ? settings.buyIn
+      : (BUY_IN_OPTIONS.find((b) => isCompatible(b, blinds.bigBlind)) ?? settings.buyIn);
+    setSettings({ ...settings, ...blinds, buyIn });
+  }
+
+  const canAfford = (buyIn: number) => summary !== null && summary.chips >= buyIn;
+  const canPay = canAfford(settings.buyIn);
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100 font-sans selection:bg-emerald-500/30">
@@ -94,8 +124,8 @@ export default function LobbyPage() {
         {summary && (
           <p className="text-sm text-zinc-400 px-1">
             Ton solde : <span className="font-mono text-emerald-400">{summary.chips.toLocaleString("fr-FR")}</span> jetons.
-            Une partie coûte {summary.buyIn.toLocaleString("fr-FR")}, prélevés au lancement.
-            {!canPay && (
+            La mise de chaque table est prélevée au lancement de la partie.
+            {!canAfford(Math.min(...BUY_IN_OPTIONS)) && (
               <>
                 {" "}
                 <Link href="/recharge" className="text-amber-400 underline underline-offset-4 hover:text-amber-300">
@@ -107,7 +137,8 @@ export default function LobbyPage() {
         )}
 
         <GlassCard>
-          <form onSubmit={createTable} className="flex flex-col md:flex-row gap-3">
+          <form onSubmit={createTable} className="flex flex-col gap-4">
+            <div className="flex flex-col md:flex-row gap-3">
             <input
               type="text"
               value={newTableName}
@@ -123,6 +154,59 @@ export default function LobbyPage() {
               <Plus size={16} />
               Créer &amp; Rejoindre
             </button>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs text-zinc-400">
+              <label className="flex flex-col gap-1.5">
+                Blinds
+                <select
+                  className={SELECT}
+                  value={BLIND_OPTIONS.findIndex((b) => b.bigBlind === settings.bigBlind)}
+                  onChange={(e) => chooseBlinds(Number(e.target.value))}
+                >
+                  {BLIND_OPTIONS.map((b, i) => (
+                    <option key={b.bigBlind} value={i}>{b.smallBlind}/{b.bigBlind}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                Places
+                <select
+                  className={SELECT}
+                  value={settings.maxPlayers}
+                  onChange={(e) => setSettings({ ...settings, maxPlayers: Number(e.target.value) })}
+                >
+                  {SEAT_OPTIONS.map((n) => <option key={n} value={n}>{n} joueurs</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                Mise de départ
+                <select
+                  className={SELECT}
+                  value={settings.buyIn}
+                  onChange={(e) => setSettings({ ...settings, buyIn: Number(e.target.value) })}
+                >
+                  {BUY_IN_OPTIONS.map((b) => (
+                    <option key={b} value={b} disabled={!isCompatible(b, settings.bigBlind)}>
+                      {fmt(b)} jetons
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                Temps par tour
+                <select
+                  className={SELECT}
+                  value={settings.turnSeconds}
+                  onChange={(e) => setSettings({ ...settings, turnSeconds: Number(e.target.value) })}
+                >
+                  {TURN_SECONDS_OPTIONS.map((s) => <option key={s} value={s}>{s} secondes</option>)}
+                </select>
+              </label>
+            </div>
+            {summary && !canPay && (
+              <p className="text-xs text-amber-400">Ton solde ne couvre pas une mise de {fmt(settings.buyIn)} jetons.</p>
+            )}
           </form>
         </GlassCard>
 
@@ -153,15 +237,16 @@ export default function LobbyPage() {
                 <p className="text-xs text-zinc-500 uppercase tracking-widest mt-1">
                   {t.stage === "lobby" ? "Salle d'attente" : "Partie en cours"}
                 </p>
+                <p className="text-xs text-zinc-400 mt-1">{describeSettings(t.settings)}</p>
               </div>
               <div className="flex items-center gap-6">
                 <div className="flex items-center gap-2 text-zinc-400 text-sm">
                   <Users size={14} />
-                  {t.playerCount}/{MAX_PLAYERS}
+                  {t.playerCount}/{t.settings.maxPlayers}
                 </div>
                 <button
                   onClick={() => joinTable(t.id)}
-                  disabled={!t.isSeated && (t.stage !== "lobby" || !canPay || t.playerCount >= MAX_PLAYERS)}
+                  disabled={!t.isSeated && (t.stage !== "lobby" || !canAfford(t.settings.buyIn) || t.playerCount >= t.settings.maxPlayers)}
                   className="px-5 py-2.5 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-bold uppercase tracking-widest rounded-full transition-all"
                 >
                   {t.isSeated ? "Revenir" : "Rejoindre"}

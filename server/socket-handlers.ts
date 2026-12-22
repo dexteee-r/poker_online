@@ -3,7 +3,8 @@ import { getBetToMatch } from "../src/lib/poker/bets";
 import { SOCKET_EVENTS } from "../src/lib/socket/events";
 import type { GameOutcome, GameState, JoinRejection, PlayerAction, ServerGameState } from "../src/lib/types/game";
 import type { ApplyActionResult } from "../src/lib/poker/game-state";
-import { MAX_SOCKETS_PER_PLAYER, NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_DELAY_MS, TURN_TIME_LIMIT_MS } from "./config";
+import { MAX_SOCKETS_PER_PLAYER, NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_DELAY_MS, TURN_TIME_OVERRIDE_MS } from "./config";
+import { parseTableSettings } from "../src/lib/poker/table-settings";
 import {
   applyPlayerAction,
   beginStart,
@@ -22,7 +23,7 @@ import {
 
 /** Enregistrement des parties (base de données en vrai, en mémoire dans les tests). */
 export interface GameLedger {
-  openGame(tableName: string, playerIds: string[]): Promise<{ gameId: string; paidIds: string[] } | null>;
+  openGame(tableName: string, playerIds: string[], buyIn: number): Promise<{ gameId: string; paidIds: string[] } | null>;
   settleGame(outcome: GameOutcome): Promise<void>;
   cancelGame(gameId: string): Promise<void>;
 }
@@ -39,6 +40,8 @@ const turnTimers = new Map<string, { timer: NodeJS.Timeout; turn: string; endsAt
 
 // Joueurs déconnectés qui peuvent encore revenir, par "table:joueur".
 const graceTimers = new Map<string, NodeJS.Timeout>();
+
+const turnLimitMs = (state: ServerGameState) => TURN_TIME_OVERRIDE_MS ?? state.settings.turnSeconds * 1000;
 
 function parseCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
@@ -75,7 +78,8 @@ function toClientState(state: ServerGameState, forPlayerId: string): GameState {
     bigBlind: state.bigBlind,
     minimumRaise: state.minimumRaise,
     history: state.history,
-    turn: turnTimer ? { endsInMs: Math.max(0, turnTimer.endsAt - Date.now()), limitMs: TURN_TIME_LIMIT_MS } : null,
+    settings: state.settings,
+    turn: turnTimer ? { endsInMs: Math.max(0, turnTimer.endsAt - Date.now()), limitMs: turnLimitMs(state) } : null,
     players: state.players.map((p) => (p.id === forPlayerId ? p : { ...p, hand: [] })),
   };
 }
@@ -131,11 +135,12 @@ function scheduleTurnTimer(io: Server, tableId: string, state: ServerGameState):
   if (turnTimers.get(tableId)?.turn === turn) return;
 
   clearTurnTimer(tableId);
+  const limitMs = turnLimitMs(state);
   const timer = setTimeout(() => {
     turnTimers.delete(tableId);
     void handleTurnTimeout(io, tableId, player.id);
-  }, TURN_TIME_LIMIT_MS);
-  turnTimers.set(tableId, { timer, turn, endsAt: Date.now() + TURN_TIME_LIMIT_MS });
+  }, limitMs);
+  turnTimers.set(tableId, { timer, turn, endsAt: Date.now() + limitMs });
 }
 
 /**
@@ -207,7 +212,7 @@ async function handleStart(io: Server, socket: Socket): Promise<void> {
 
   let game: Awaited<ReturnType<GameLedger["openGame"]>>;
   try {
-    game = await ledger.openGame(tableId, start.playerIds);
+    game = await ledger.openGame(tableId, start.playerIds, start.buyIn);
   } catch (error) {
     console.error(`Lancement impossible pour la table ${tableId}`, error);
     const lobby = reopenLobby(tableId);
@@ -311,14 +316,16 @@ export function registerSocketHandlers(io: Server, gameLedger: GameLedger, authe
       return;
     }
 
-    socket.on(SOCKET_EVENTS.JOIN_TABLE, async (payload?: { tableId?: unknown }) => {
+    socket.on(SOCKET_EVENTS.JOIN_TABLE, async (payload?: { tableId?: unknown; settings?: unknown }) => {
       const tableId = payload?.tableId;
       if (typeof tableId !== "string" || !TABLE_ID_PATTERN.test(tableId)) {
         socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason: "invalid_name" satisfies JoinRejection });
         return;
       }
       const room = `table:${tableId}`;
-      const state = joinTable(tableId, socket.data.userId as string, socket.data.userName as string);
+      // Réglages invalides : ceux par défaut. Ils ne servent que si la table n'existe pas encore.
+      const settings = parseTableSettings(payload?.settings) ?? undefined;
+      const state = joinTable(tableId, socket.data.userId as string, socket.data.userName as string, settings);
       if (typeof state === "string") {
         socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason: state });
         return;

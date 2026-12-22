@@ -10,9 +10,10 @@ import {
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { NavPill } from "@/components/ui/NavPill";
+import { NameEditor } from "@/components/profile/NameEditor";
 import type { AuthUser, PlayerSummary } from "@/lib/types/api";
 
-function OverviewGrid({ user, summary }: { user: AuthUser; summary: PlayerSummary | null }) {
+function OverviewGrid({ user, summary, onRenamed }: { user: AuthUser; summary: PlayerSummary | null; onRenamed: (name: string) => void }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
       {/* Identity */}
@@ -28,7 +29,7 @@ function OverviewGrid({ user, summary }: { user: AuthUser; summary: PlayerSummar
         </div>
 
         <div className="mt-8">
-          <h2 className="text-3xl font-black tracking-tighter uppercase text-white mb-2">{user.name}</h2>
+          <NameEditor name={user.name} onRenamed={onRenamed} />
           <div className="text-xs font-mono text-zinc-500">{user.email}</div>
         </div>
 
@@ -151,7 +152,7 @@ export default function ProfilePage() {
       </nav>
 
       <main className="relative z-10 w-full max-w-[1200px] pt-32 pb-16 px-6">
-        {activeTab === "overview" && <OverviewGrid user={user} summary={summary} />}
+        {activeTab === "overview" && <OverviewGrid user={user} summary={summary} onRenamed={(name) => setUser({ ...user, name })} />}
 
         {(activeTab === "ledger" || activeTab === "history") && (
           <div className="w-full h-[600px] bg-zinc-900/40 backdrop-blur-2xl border border-white/5 rounded-3xl flex flex-col items-center justify-center text-zinc-500">

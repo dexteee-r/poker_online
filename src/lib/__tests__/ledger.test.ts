@@ -16,6 +16,7 @@ beforeEach(async () => {
 
 const win = (gameId: string, a: number, b: number) => ({
   gameId,
+  buyIn: 1000,
   winnerId: "a",
   results: [
     { playerId: "a", name: "a", finalChips: a, result: "win" as const },

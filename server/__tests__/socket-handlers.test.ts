@@ -24,7 +24,9 @@ const ledger = {
   onOpen: async (): Promise<void> => {},
   settled: [] as GameOutcome[],
   cancelled: [] as string[],
-  async openGame(tableName: string, ids: string[]): Promise<OpenGame> {
+  buyIns: [] as number[],
+  async openGame(tableName: string, ids: string[], buyIn: number): Promise<OpenGame> {
+    ledger.buyIns.push(buyIn);
     await ledger.onOpen();
     const paidIds = ids.filter((id) => !ledger.broke.has(id));
     return paidIds.length < 2 ? null : { gameId: `game-${tableName}`, paidIds };
@@ -60,6 +62,7 @@ beforeEach(() => {
   ledger.onOpen = async () => {};
   ledger.settled = [];
   ledger.cancelled = [];
+  ledger.buyIns = [];
 });
 afterEach(() => {
   sockets.forEach((s) => s.disconnect());
@@ -312,6 +315,33 @@ describe("messages groupés par un client modifié", () => {
 });
 
 describe("salle d'attente", () => {
+  const SETTINGS = { smallBlind: 25, bigBlind: 50, maxPlayers: 4, buyIn: 2000, turnSeconds: 45 };
+
+  it("applique les réglages du créateur et prélève sa mise", async () => {
+    const a = await open("a");
+    a.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table, settings: SETTINGS });
+    await until(() => a.states.length);
+    const b = await join("b");
+    expect(last(b).settings).toEqual(SETTINGS);
+    a.socket.emit(SOCKET_EVENTS.START_GAME);
+    await until(() => last(a).phase === "preflop");
+    expect(ledger.buyIns).toEqual([2000]);
+    expect(last(a)).toMatchObject({ smallBlind: 25, bigBlind: 50 });
+    // Le délai de jeu vient des tests (700 ms) : il remplace celui de la table.
+    expect(last(a).turn?.limitMs).toBe(700);
+  });
+
+  it.each([
+    ["inconnus", { ...SETTINGS, smallBlind: 7 }],
+    ["mise trop petite pour les blinds", { ...SETTINGS, smallBlind: 100, bigBlind: 200, buyIn: 500 }],
+    ["pas un objet", "6 joueurs"],
+  ])("réglages invalides (%s) : ceux par défaut", async (_label, settings) => {
+    const a = await open("a");
+    a.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table, settings });
+    await until(() => a.states.length);
+    expect(last(a).settings).toEqual({ smallBlind: 10, bigBlind: 20, maxPlayers: 6, buyIn: 1000, turnSeconds: 30 });
+  });
+
   it("n'envoie l'hôte et le lancement qu'au bon moment", async () => {
     const a = await join("a");
     const b = await join("b");

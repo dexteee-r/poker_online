@@ -1,4 +1,5 @@
 import { User } from "lucide-react";
+import { ChipStack } from "./ChipStack";
 import { PlayingCard } from "./PlayingCard";
 import { TurnTimer } from "./TurnTimer";
 
@@ -15,6 +16,7 @@ interface PlayerSeatProps {
   handLabel?: string; // main montrée à l'abattage
   amountWon?: number;
   cards?: { suit: string; rank: string; dimmed?: boolean }[];
+  bet?: number; // jetons misés pendant ce tour, posés devant lui
 }
 
 const positionClasses: Record<SeatPosition, string> = {
@@ -27,9 +29,17 @@ const positionClasses: Record<SeatPosition, string> = {
   right: "bottom-6 right-2 md:bottom-auto md:top-1/2 md:right-6 md:-translate-y-1/2",
 };
 
-export function PlayerSeat({ position, stack, name, isUser = false, active = false, turn, isOut = false, handLabel, amountWon, cards }: PlayerSeatProps) {
+export function PlayerSeat({ position, stack, name, isUser = false, active = false, turn, isOut = false, handLabel, amountWon, cards, bet = 0 }: PlayerSeatProps) {
+  // La mise est posée du côté du centre de la table : sous les places du haut, au-dessus des autres.
+  const betBelow = position.startsWith("top");
+  const betChips = bet > 0 && (
+    <div className={betBelow ? "mt-2" : "mb-2"}>
+      <ChipStack amount={bet} label={`Mise de ${name}`} />
+    </div>
+  );
   return (
     <div className={`absolute flex flex-col items-center ${positionClasses[position]} z-20 ${isOut ? "opacity-40" : ""}`}>
+      {!betBelow && betChips}
       {/* Hole Cards */}
       <div className={`flex -space-x-3 md:-space-x-4 mb-2 transition-transform duration-300 z-10 ${active ? "-translate-y-2 scale-110" : ""}`}>
         {cards ? (
@@ -70,6 +80,7 @@ export function PlayerSeat({ position, stack, name, isUser = false, active = fal
 
         {active && turn && <TurnTimer key={turn.id} endsInMs={turn.endsInMs} limitMs={turn.limitMs} />}
       </div>
+      {betBelow && betChips}
     </div>
   );
 }

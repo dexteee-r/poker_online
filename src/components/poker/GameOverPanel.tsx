@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Coins, RotateCcw, Trophy } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { BUY_IN } from "@/lib/poker/constants";
 import type { PlayerSummary } from "@/lib/types/api";
 import type { GameOutcome } from "@/lib/types/game";
 
@@ -46,7 +45,7 @@ export function GameOverPanel({ outcome, userId, onPlayAgain }: GameOverPanelPro
 
         <ol className="my-6 flex flex-col gap-2">
           {ranking.map((r) => {
-            const net = r.finalChips - BUY_IN;
+            const net = r.finalChips - outcome.buyIn;
             return (
               <li key={r.playerId} className="flex items-center justify-between gap-3 rounded-xl bg-zinc-950/60 border border-white/5 px-4 py-3 text-sm">
                 <span className="truncate">{r.name}{r.playerId === userId && " (toi)"}</span>

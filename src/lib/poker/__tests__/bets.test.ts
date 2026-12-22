@@ -1,3 +1,4 @@
+import { DEFAULT_TABLE_SETTINGS } from "../table-settings";
 import { describe, expect, it } from "vitest";
 import type { Player, PlayerAction, ServerGameState } from "../../types/game";
 import { getBetToMatch, getPotRaise, getRaiseLimits } from "../bets";
@@ -48,7 +49,7 @@ it("le serveur accepte toutes les relances proposées par l'écran", () => {
     const base: ServerGameState = {
       id: "t", stage: "playing", gameId: "g", lastStandingId: null, phase: "waiting", players, communityCards: [],
       pot: 0, currentPlayerIndex: 0, dealerIndex: 0, smallBlind: 10, bigBlind: 20, minimumRaise: 20, deck: [],
-      lastRaiseAmount: 20, lastAggressorIndex: -1, actedThisRound: [], committed: [], history: [],
+      lastRaiseAmount: 20, lastAggressorIndex: -1, actedThisRound: [], committed: [], history: [], settings: DEFAULT_TABLE_SETTINGS,
     };
     let state = progressHand(startHand(base)).state;
 

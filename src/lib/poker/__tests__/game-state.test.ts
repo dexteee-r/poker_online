@@ -9,6 +9,7 @@ import {
   validateAction,
   applyAction,
 } from "../game-state";
+import { DEFAULT_TABLE_SETTINGS } from "../table-settings";
 import type { Player, ServerGameState } from "../../types/game";
 
 function makePlayer(overrides: Partial<Player> & { id: string; seatIndex: number }): Player {
@@ -48,6 +49,7 @@ function makeState(overrides: Partial<ServerGameState> = {}): ServerGameState {
     actedThisRound: [],
     committed: [],
     history: [],
+    settings: DEFAULT_TABLE_SETTINGS,
     ...overrides,
   };
 }

@@ -49,7 +49,7 @@ async function start() {
     allowRequest: (req, callback) => callback(null, isSameOrigin(req)),
   });
   registerSocketHandlers(io, {
-    openGame: (tableName, playerIds) => openGame(prisma, tableName, playerIds),
+    openGame: (tableName, playerIds, buyIn) => openGame(prisma, tableName, playerIds, buyIn),
     settleGame: (outcome) => settleGame(prisma, outcome),
     cancelGame: (gameId) => cancelGame(prisma, gameId),
   }, (token) => authenticate(prisma, token));

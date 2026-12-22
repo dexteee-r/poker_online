@@ -43,6 +43,38 @@ function playUntilBust() {
   throw new Error("personne n'a été ruiné");
 }
 
+const HIGH_STAKES = { smallBlind: 50, bigBlind: 100, maxPlayers: 3, buyIn: 5000, turnSeconds: 15 };
+
+describe("réglages d'une table", () => {
+  it("prend ceux du créateur, et ignore ceux des suivants", () => {
+    joinTable(table, "a", "a", HIGH_STAKES);
+    joinTable(table, "b", "b", { ...HIGH_STAKES, buyIn: 500, smallBlind: 5, bigBlind: 10 });
+    expect(current().settings).toEqual(HIGH_STAKES);
+    expect(current().players.map((p) => p.chips)).toEqual([5000, 5000]);
+    expect(beginStart(table, "a")).toEqual({ playerIds: ["a", "b"], buyIn: 5000 });
+    launchGame(table, "game", ["a", "b"]);
+    expect(current()).toMatchObject({ smallBlind: 50, bigBlind: 100 });
+    expect(current().players.map((p) => p.currentBet).sort((x, y) => x - y)).toEqual([50, 100]);
+    expect(listTables("a")[0]).toMatchObject({ id: table, settings: HIGH_STAKES });
+  });
+
+  it("limite les places au nombre choisi", () => {
+    joinTable(table, "a", "a", HIGH_STAKES);
+    sit("b", "c");
+    expect(joinTable(table, "d", "d")).toBe("table_full");
+  });
+
+  it("le bilan rend la mise de la table", () => {
+    joinTable(table, "a", "a", HIGH_STAKES);
+    sit("b");
+    beginStart(table, "a");
+    launchGame(table, "game", ["a", "b"]);
+    removePlayer(table, "b");
+    startNextHand(table); // la main en cours se termine d'abord
+    expect(concludeGame(table)).toMatchObject({ buyIn: 5000, winnerId: "a" });
+  });
+});
+
 describe("table-manager", () => {
   it("attend que le créateur lance la partie", () => {
     sit("a");
@@ -50,7 +82,7 @@ describe("table-manager", () => {
     sit("b", "c");
     expect(current()).toMatchObject({ stage: "lobby", phase: "waiting" });
     expect(beginStart(table, "b")).toHaveProperty("error"); // pas le créateur
-    expect(beginStart(table, "a")).toEqual({ playerIds: ["a", "b", "c"] });
+    expect(beginStart(table, "a")).toEqual({ playerIds: ["a", "b", "c"], buyIn: 1000 });
     expect(beginStart(table, "a")).toHaveProperty("error"); // double clic
     launchGame(table, "game", ["a", "b", "c"]);
     expect(current()).toMatchObject({ stage: "playing", phase: "preflop" });
@@ -78,7 +110,7 @@ describe("table-manager", () => {
     sit("a", "b", "c");
     removePlayer(table, "a");
     expect(current().players.map((p) => [p.id, p.seatIndex])).toEqual([["b", 0], ["c", 1]]);
-    expect(beginStart(table, "b")).toEqual({ playerIds: ["b", "c"] });
+    expect(beginStart(table, "b")).toEqual({ playerIds: ["b", "c"], buyIn: 1000 });
   });
 
   it("ceux qui n'ont pas pu payer ne jouent pas", () => {
