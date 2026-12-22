@@ -67,6 +67,10 @@ Les fichiers sont dans `public/fx/`, et `public/fx/fx.json` dit lequel joue quan
 
 Chaque joueur règle le son sur la table (bouton **Son**) : sons et musique séparés, réglages gardés dans son navigateur. La musique est coupée au départ.
 
+## Version et nouveautés
+
+La page `/nouveautes` (badge de version en haut du Lobby) lit `src/lib/changelog.ts`. À chaque mise en ligne qui change quelque chose pour les joueurs : ajoute une entrée en haut de ce fichier et mets le même numéro dans `package.json` (`npm version x.y.z --no-git-tag-version`). Un test échoue si les deux ne correspondent pas.
+
 ## Commandes utiles
 
 | Commande | Effet |

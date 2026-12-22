@@ -5,6 +5,8 @@ import type { GameOutcome, GameState, JoinRejection, PlayerAction, ServerGameSta
 import type { ApplyActionResult } from "../src/lib/poker/game-state";
 import { MAX_SOCKETS_PER_PLAYER, NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_DELAY_MS, TURN_TIME_OVERRIDE_MS } from "./config";
 import { parseTableSettings } from "../src/lib/poker/table-settings";
+import { acceptedScore, chipsForScore } from "../src/lib/minigame/rules";
+import type { MinigameResult } from "../src/lib/types/game";
 import {
   applyPlayerAction,
   beginStart,
@@ -15,6 +17,8 @@ import {
   joinTable,
   launchGame,
   listTables,
+  rebuyOffer,
+  rebuyPlayer,
   removePlayer,
   reopenLobby,
   startNextHand,
@@ -40,6 +44,14 @@ const turnTimers = new Map<string, { timer: NodeJS.Timeout; turn: string; endsAt
 
 // Joueurs déconnectés qui peuvent encore revenir, par "table:joueur".
 const graceTimers = new Map<string, NodeJS.Timeout>();
+
+// GAME-3 : courses du mini-jeu, par "table:joueur". Le début est noté ici : le score reçu
+// ne peut pas dépasser ce que la durée réelle de la course permet.
+const minigameRuns = new Map<string, { startedAt: number | null; best: number }>();
+
+function clearMinigameRuns(tableId: string): void {
+  for (const key of minigameRuns.keys()) if (key.startsWith(`${tableId}:`)) minigameRuns.delete(key);
+}
 
 const turnLimitMs = (state: ServerGameState) => TURN_TIME_OVERRIDE_MS ?? state.settings.turnSeconds * 1000;
 
@@ -80,6 +92,7 @@ function toClientState(state: ServerGameState, forPlayerId: string): GameState {
     history: state.history,
     settings: state.settings,
     turn: turnTimer ? { endsInMs: Math.max(0, turnTimer.endsAt - Date.now()), limitMs: turnLimitMs(state) } : null,
+    rebuy: rebuyOffer(state, forPlayerId),
     players: state.players.map((p) => (p.id === forPlayerId ? p : { ...p, hand: [] })),
   };
 }
@@ -178,6 +191,7 @@ function endTableIfOver(io: Server, tableId: string): boolean {
   if (!outcome && !closeTableIfAbandoned(tableId)) return false;
 
   clearTurnTimer(tableId);
+  clearMinigameRuns(tableId); // gains pas encore rachetés : perdus avec la partie
   // Détacher tout de suite : une nouvelle table du même nom peut ouvrir pendant l'enregistrement.
   const room = `table:${tableId}`;
   const present = [...(io.sockets.adapter.rooms.get(room) ?? [])].flatMap((id) => io.sockets.sockets.get(id) ?? []);
@@ -247,6 +261,47 @@ function ejectPlayers(io: Server, tableId: string, playerIds: string[], reason: 
     void socket.leave(room);
     socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason });
   }
+}
+
+/** GAME-3 : début d'une course. Seul un joueur qui a droit au rachat peut jouer. */
+function handleMinigameStart(socket: Socket): void {
+  const tableId = socket.data.tableId as string | undefined;
+  const state = tableId ? getTable(tableId) : undefined;
+  if (!tableId || !state || !rebuyOffer(state, socket.data.userId as string)) return;
+  const key = `${tableId}:${socket.data.userId}`;
+  minigameRuns.set(key, { startedAt: Date.now(), best: minigameRuns.get(key)?.best ?? 0 });
+}
+
+/** GAME-3 : fin d'une course. Le score est borné par sa durée ; une course ne compte qu'une fois. */
+function handleMinigameScore(socket: Socket, claimed: unknown): void {
+  const tableId = socket.data.tableId as string | undefined;
+  const state = tableId ? getTable(tableId) : undefined;
+  const run = tableId && minigameRuns.get(`${tableId}:${socket.data.userId}`);
+  if (!state || !run || run.startedAt === null) return;
+
+  const score = acceptedScore(claimed, Date.now() - run.startedAt);
+  run.startedAt = null;
+  run.best = Math.max(run.best, score);
+  const result: MinigameResult = { score, best: run.best, chips: chipsForScore(run.best, state.settings.buyIn) };
+  socket.emit(SOCKET_EVENTS.MINIGAME_RESULT, result);
+}
+
+/** GAME-3 : retour à table avec les jetons du meilleur score. */
+async function handleRebuy(io: Server, socket: Socket): Promise<void> {
+  const tableId = socket.data.tableId as string | undefined;
+  const userId = socket.data.userId as string;
+  const state = tableId ? getTable(tableId) : undefined;
+  if (!tableId || !state) return;
+
+  const key = `${tableId}:${userId}`;
+  const chips = chipsForScore(minigameRuns.get(key)?.best ?? 0, state.settings.buyIn);
+  const next = rebuyPlayer(tableId, userId, chips);
+  if ("error" in next) {
+    socket.emit(SOCKET_EVENTS.ERROR, { message: next.error });
+    return;
+  }
+  minigameRuns.delete(key);
+  await broadcastTableState(io, tableId, next);
 }
 
 async function vacateSeat(io: Server, tableId: string, userId: string): Promise<void> {
@@ -361,6 +416,12 @@ export function registerSocketHandlers(io: Server, gameLedger: GameLedger, authe
       }
 
       await publishOutcome(io, tableId, applyPlayerAction(tableId, userId, action));
+    });
+
+    socket.on(SOCKET_EVENTS.MINIGAME_START, () => handleMinigameStart(socket));
+    socket.on(SOCKET_EVENTS.MINIGAME_SCORE, (payload?: { score?: unknown }) => handleMinigameScore(socket, payload?.score));
+    socket.on(SOCKET_EVENTS.MINIGAME_REBUY, () => {
+      handleRebuy(io, socket).catch((error) => console.error("Rachat en erreur", error));
     });
 
     // LOBBY-1 : instantané des tables ouvertes (pas de flux live, le client redemande au besoin).

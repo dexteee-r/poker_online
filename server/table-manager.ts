@@ -10,7 +10,8 @@ import {
   validateAction,
   type ApplyActionResult,
 } from "../src/lib/poker/game-state";
-import type { PlayerAction, ActionResult } from "../src/lib/types/game";
+import type { PlayerAction, ActionResult, RebuyOffer } from "../src/lib/types/game";
+import { MAX_REBUYS, rebuyCap } from "../src/lib/minigame/rules";
 
 // État en mémoire, un seul process. Redémarrer le serveur vide les tables ; les mises des parties
 // coupées sont alors remboursées (voir cancelInterruptedGames dans ledger.ts).
@@ -217,6 +218,37 @@ export function reopenLobby(tableId: string): ServerGameState | null {
 }
 
 /** Le moteur suppose que l'index d'un joueur est son siège. */
+/** GAME-3 : un joueur ruiné, en pleine partie, qui n'a pas encore utilisé ses rachats. */
+export function rebuyOffer(state: ServerGameState, playerId: string): RebuyOffer | null {
+  const player = state.players.find((p) => p.id === playerId);
+  // À l'abattage, le perdant d'un tapis garde son statut jusqu'à la main suivante.
+  const handOver = player?.status === "eliminated" || state.phase === "showdown" || state.phase === "waiting";
+  const ruined = player !== undefined && player.chips === 0 && handOver;
+  if (state.stage !== "playing" || !ruined || (state.rebuys?.[playerId] ?? 0) >= MAX_REBUYS) return null;
+  return { cap: rebuyCap(state.settings.buyIn), minimum: state.bigBlind };
+}
+
+/**
+ * Remet un joueur ruiné à table avec les jetons gagnés au mini-jeu. Il rejoue à la main
+ * suivante. Rend le motif du refus si le rachat n'est pas permis.
+ */
+export function rebuyPlayer(tableId: string, playerId: string, chips: number): ServerGameState | { error: string } {
+  const state = tables.get(tableId);
+  const offer = state && rebuyOffer(state, playerId);
+  if (!state || !offer) return { error: "Rachat impossible : la partie est finie ou ton rachat est déjà utilisé." };
+  if (!Number.isInteger(chips) || chips < offer.minimum) {
+    return { error: `Il faut au moins ${offer.minimum} jetons pour revenir. Rejoue pour faire mieux.` };
+  }
+
+  const players = state.players.map((p) =>
+    p.id === playerId ? { ...p, chips: Math.min(chips, offer.cap), status: "waiting" as const, hand: [], currentBet: 0 } : p
+  );
+  const rebuys = { ...state.rebuys, [playerId]: (state.rebuys?.[playerId] ?? 0) + 1 };
+  const next = { ...state, players, rebuys };
+  setTable(tableId, next);
+  return next;
+}
+
 function reseat(players: Player[]): Player[] {
   return players.map((p, seatIndex) => ({ ...p, seatIndex }));
 }

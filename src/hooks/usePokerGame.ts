@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
 import { settingsFromQuery } from "@/lib/poker/table-settings";
-import type { GameOutcome, GameState, HandResult, JoinRejection, PlayerAction } from "@/lib/types/game";
+import type { GameOutcome, GameState, HandResult, JoinRejection, PlayerAction, MinigameResult } from "@/lib/types/game";
 
 const ERROR_DISPLAY_MS = 5_000;
 
@@ -24,6 +24,7 @@ export function usePokerGame(tableId: string) {
   const [gameOver, setGameOver] = useState<GameOutcome | null>(null);
   const [rejection, setRejection] = useState<JoinRejection | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [minigameResult, setMinigameResult] = useState<MinigameResult | null>(null);
   const socketRef = useRef<Socket | null>(null);
   // Partie finie ou place refusée : une reconnexion automatique ne doit pas nous rasseoir.
   const isDoneRef = useRef(false);
@@ -51,6 +52,7 @@ export function usePokerGame(tableId: string) {
       if (state.phase !== "showdown") setHandResult(null);
     });
     socket.on(SOCKET_EVENTS.HAND_RESULT, (result: HandResult) => setHandResult(result));
+    socket.on(SOCKET_EVENTS.MINIGAME_RESULT, (result: MinigameResult) => setMinigameResult(result));
     socket.on(SOCKET_EVENTS.GAME_OVER, (outcome: GameOutcome) => {
       isDoneRef.current = true;
       setGameOver(outcome);
@@ -87,6 +89,20 @@ export function usePokerGame(tableId: string) {
     if (socketRef.current) join(socketRef.current, tableId);
   }
 
+  /** GAME-3 : le serveur note le début de la course, puis reçoit le score à la fin. */
+  function startMinigameRun() {
+    socketRef.current?.emit(SOCKET_EVENTS.MINIGAME_START);
+  }
+
+  function sendMinigameScore(score: number) {
+    socketRef.current?.emit(SOCKET_EVENTS.MINIGAME_SCORE, { score: Math.floor(score) });
+  }
+
+  function rebuy() {
+    setError(null);
+    socketRef.current?.emit(SOCKET_EVENTS.MINIGAME_REBUY);
+  }
+
   function fold() {
     sendAction({ type: "fold" });
   }
@@ -121,5 +137,9 @@ export function usePokerGame(tableId: string) {
     call,
     raise,
     allIn,
+    minigameResult,
+    startMinigameRun,
+    sendMinigameScore,
+    rebuy,
   };
 }

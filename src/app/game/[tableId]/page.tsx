@@ -19,6 +19,7 @@ import { SUIT_SYMBOLS } from "@/components/poker/MiniCard";
 import { Dialog } from "@/components/ui/Dialog";
 import { JoinRejected } from "@/components/poker/JoinRejected";
 import { WaitingRoom } from "@/components/poker/WaitingRoom";
+import { MinigamePanel } from "@/components/minigame/MinigamePanel";
 import { getBetToMatch, getRaiseLimits } from "@/lib/poker/bets";
 import { HAND_LABELS } from "@/lib/poker/hand-labels";
 import { currentHandRank } from "@/lib/poker/current-hand";
@@ -45,11 +46,15 @@ const cardKey = (card: Card) => `${card.rank}${card.suit}`;
 export default function GameTablePage() {
   const { tableId } = useParams<{ tableId: string }>();
   const router = useRouter();
-  const { gameState, isConnected, gameOver, rejection, handResult, error, startGame, playAgain, fold, check, call, raise } = usePokerGame(tableId);
+  const {
+    gameState, isConnected, gameOver, rejection, handResult, error, startGame, playAgain, fold, check, call, raise,
+    minigameResult, startMinigameRun, sendMinigameScore, rebuy,
+  } = usePokerGame(tableId);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [betSize, setBetSize] = useState(0);
   const [openDialog, setOpenDialog] = useState<"hands" | "history" | null>(null);
+  const [minigameOpen, setMinigameOpen] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -276,10 +281,36 @@ export default function GameTablePage() {
         </p>
       )}
 
-      {hero?.status === "eliminated" && hero.chips === 0 && (
-        <p className="text-center text-zinc-400 text-sm z-20">
-          Tu n&apos;as plus de jetons. Tu restes spectateur jusqu&apos;à la fin de la partie, tu pourras recharger ensuite.
-        </p>
+      {gameState.rebuy ? (
+        <div className="flex flex-col items-center gap-2 text-center text-sm text-zinc-400 z-20 sm:flex-row sm:justify-center">
+          Tu n&apos;as plus de jetons. Gagne-en au mini-jeu pour revenir dans la partie.
+          <button
+            onClick={() => setMinigameOpen(true)}
+            className="rounded-full bg-amber-500 px-4 py-2 text-xs font-black uppercase tracking-wider text-zinc-950 hover:bg-amber-400"
+          >
+            Jouer au mini-jeu
+          </button>
+        </div>
+      ) : (
+        hero?.status === "eliminated" &&
+        hero.chips === 0 && (
+          <p className="text-center text-zinc-400 text-sm z-20">
+            Tu n&apos;as plus de jetons. Tu restes spectateur jusqu&apos;à la fin de la partie, tu pourras recharger ensuite.
+          </p>
+        )
+      )}
+
+      {/* Le rachat fait disparaître l'offre, donc le mini-jeu se ferme tout seul. */}
+      {minigameOpen && gameState.rebuy && (
+        <MinigamePanel
+          offer={gameState.rebuy}
+          result={minigameResult}
+          onStart={startMinigameRun}
+          onEnd={sendMinigameScore}
+          onRebuy={rebuy}
+          onClose={() => setMinigameOpen(false)}
+          error={error}
+        />
       )}
 
       {/* Action Bar : toujours en place, pour que la table ne change pas de taille entre deux mains */}

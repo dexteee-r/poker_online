@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { CURRENT_VERSION } from "@/lib/changelog";
 import { useRouter } from "next/navigation";
 import { io, type Socket } from "socket.io-client";
 import { LogOut, Plus, RefreshCw, Users } from "lucide-react";
@@ -111,6 +112,14 @@ export default function LobbyPage() {
         <h1 className="text-xl md:text-2xl font-black tracking-tighter uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-500">
           Lobby
         </h1>
+        <div className="flex items-center gap-2">
+        <Link
+          href="/nouveautes"
+          title="Nouveautés de cette version"
+          className="px-3 py-2 bg-zinc-900/80 border border-white/5 rounded-full font-mono text-xs font-bold text-emerald-400/80 hover:text-emerald-300 hover:bg-zinc-800 transition-all"
+        >
+          v{CURRENT_VERSION}
+        </Link>
         <button
           onClick={() => router.push("/profile")}
           className="flex items-center gap-2 px-4 py-2 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all"
@@ -118,6 +127,7 @@ export default function LobbyPage() {
           <LogOut size={14} className="rotate-180" />
           Profil
         </button>
+        </div>
       </nav>
 
       <div className="max-w-[1000px] mx-auto w-full px-6 pb-16 flex flex-col gap-6">

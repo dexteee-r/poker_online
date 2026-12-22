@@ -6,7 +6,7 @@ import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { signToken, verifyToken } from "../../src/lib/auth/jwt";
 import { SOCKET_EVENTS } from "../../src/lib/socket/events";
-import type { GameOutcome, GameState, HandResult, TableSummary } from "../../src/lib/types/game";
+import type { GameOutcome, GameState, HandResult, MinigameResult, TableSummary } from "../../src/lib/types/game";
 
 // Durées raccourcies, lues par server/config.ts au chargement.
 vi.hoisted(() => {
@@ -16,6 +16,7 @@ vi.hoisted(() => {
   process.env.RECONNECT_GRACE_MS = "250";
 });
 import { registerSocketHandlers, type GameLedger } from "../socket-handlers";
+import { getTable } from "../table-manager";
 
 type OpenGame = Awaited<ReturnType<GameLedger["openGame"]>>;
 /** Faux registre : `broke` n'ont pas de quoi payer, `onOpen` simule une base lente ou en panne. */
@@ -486,5 +487,67 @@ describe("tables vides (BUG-19)", () => {
     expect(await listed(visitor)).toBe(true);
     await sleep(400);
     expect(await listed(visitor)).toBe(false);
+  });
+});
+
+describe("mini-jeu et rachat (GAME-3)", () => {
+  /** Partie à trois, puis `c` ruiné à la main (sans jouer de main : le test porte sur le rachat). */
+  async function threeWithRuined() {
+    const all = await launch("a", "b", "c");
+    const state = getTable(table)!;
+    const i = state.players.findIndex((p) => p.id === "c");
+    state.players[i] = { ...state.players[i], chips: 0, status: "eliminated", hand: [], currentBet: 0 };
+    const [a, , c] = all;
+    const results: MinigameResult[] = [];
+    c.socket.on(SOCKET_EVENTS.MINIGAME_RESULT, (r: MinigameResult) => results.push(r));
+    c.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table }); // renvoie l'état à jour
+    await until(() => last(c).rebuy);
+    return { a, c, results };
+  }
+
+  it("le joueur ruiné reçoit l'offre, pas les autres", async () => {
+    const { a, c } = await threeWithRuined();
+    expect(last(c).rebuy).toEqual({ cap: 500, minimum: 20 });
+    expect(last(a).rebuy).toBeNull();
+  });
+
+  it("un score impossible vu la durée de la course est ramené au possible", async () => {
+    const { c, results } = await threeWithRuined();
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_SCORE, { score: 900 }); // sans début de course : ignoré
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_START);
+    await sleep(200);
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_SCORE, { score: 900 });
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_SCORE, { score: 900 }); // une course ne compte qu'une fois
+    await until(() => results.length);
+    await sleep(100);
+    expect(results).toHaveLength(1);
+    expect(results[0].score).toBeLessThanOrEqual(10); // 0,2 s à 25 points par seconde au plus
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_REBUY);
+    await until(() => c.errors.length);
+    expect(c.errors.at(-1)).toMatch(/au moins 20 jetons/);
+  });
+
+  it("une vraie course rachète le joueur, qui rejoue à la main suivante", async () => {
+    const { a, c, results } = await threeWithRuined();
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_START);
+    await sleep(2200); // 2,2 s de course : jusqu'25 x 2,2 = 55 points possibles
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_SCORE, { score: 50 });
+    await until(() => results.length);
+    expect(results[0]).toEqual({ score: 50, best: 50, chips: 25 });
+
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_REBUY);
+    await until(() => seatOf(a, "c").chips === 25);
+    expect(seatOf(a, "c").status).toBe("waiting");
+    expect(last(c).rebuy).toBeNull(); // un seul rachat
+    c.socket.emit(SOCKET_EVENTS.MINIGAME_REBUY);
+    await until(() => c.errors.length);
+  });
+
+  it("un joueur qui a encore des jetons ne peut pas se racheter", async () => {
+    const [a] = await launch("a", "b", "c");
+    a.socket.emit(SOCKET_EVENTS.MINIGAME_START);
+    a.socket.emit(SOCKET_EVENTS.MINIGAME_REBUY);
+    await until(() => a.errors.length);
+    expect(a.errors[0]).toMatch(/Rachat impossible/);
   });
 });

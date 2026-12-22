@@ -57,6 +57,20 @@ export interface GameState {
   settings: TableSettings;
   // Temps du joueur dont c'est le tour. Durée restante plutôt qu'une heure : les horloges diffèrent.
   turn: { endsInMs: number; limitMs: number } | null;
+  // GAME-3 : rachat par le mini-jeu, pour le joueur qui reçoit cet état. Absent s'il n'y a pas droit.
+  rebuy?: RebuyOffer | null;
+}
+
+export interface RebuyOffer {
+  cap: number; // jetons gagnables au plus
+  minimum: number; // en dessous, pas de retour à table (une grosse blind)
+}
+
+// Réponse du serveur à la fin d'une course du mini-jeu
+export interface MinigameResult {
+  score: number; // score retenu pour cette course
+  best: number; // meilleur score depuis le début
+  chips: number; // jetons qu'un rachat donnerait maintenant
 }
 
 export type PlayerAction =
@@ -95,6 +109,7 @@ export interface ServerGameState extends Omit<GameState, "hostId" | "turn"> {
   lastAggressorIndex: number;
   actedThisRound: number[];  // indices des joueurs qui ont agi ce tour de mise
   committed: number[];       // mise de chaque siège sur les rues précédentes (pour les side pots)
+  rebuys?: Record<string, number>; // GAME-3 : rachats déjà faits, par joueur
 }
 
 // Résultat d'une main pour le showdown
