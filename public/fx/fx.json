@@ -1,0 +1,29 @@
+{
+  "sons": {
+    "carte": "sounds/carte.wav",
+    "jeton": "sounds/jeton.wav",
+    "tour": "sounds/tour.wav",
+    "tictac": "sounds/tictac.wav",
+    "tapis": "sounds/tapis.wav",
+    "victoire-petite": "sounds/victoire-petite.wav",
+    "victoire-moyenne": "sounds/victoire-moyenne.wav",
+    "victoire-grande": "sounds/victoire-grande.wav",
+    "victoire-legendaire": "sounds/victoire-legendaire.wav",
+    "musique": "sounds/musique.wav"
+  },
+  "animations": {
+    "victoire": null,
+    "high_card": null,
+    "one_pair": null,
+    "two_pair": null,
+    "three_of_a_kind": null,
+    "straight": null,
+    "flush": null,
+    "full_house": null,
+    "four_of_a_kind": null,
+    "straight_flush": null,
+    "royal_flush": null,
+    "tapis": null,
+    "tour": null
+  }
+}

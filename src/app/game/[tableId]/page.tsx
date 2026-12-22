@@ -7,6 +7,11 @@ import { PlayingCard } from "@/components/poker/PlayingCard";
 import { PlayerSeat, type SeatPosition } from "@/components/poker/PlayerSeat";
 import { BetControls } from "@/components/poker/BetControls";
 import { ChipStack } from "@/components/poker/ChipStack";
+import { AllInBanner, TurnBanner, WinCelebration } from "@/components/fx/FxEffects";
+import { SoundControls } from "@/components/fx/SoundControls";
+import { allInPlayers, winningRank, winTier } from "@/lib/fx/game-events";
+import { useBackgroundMusic } from "@/lib/fx/sound-player";
+import { useGameSounds } from "@/hooks/useGameSounds";
 import { GameOverPanel } from "@/components/poker/GameOverPanel";
 import { HandGuide } from "@/components/poker/HandGuide";
 import { HandHistory } from "@/components/poker/HandHistory";
@@ -65,6 +70,15 @@ export default function GameTablePage() {
     setBetSize(gameState.minimumRaise);
   }
 
+  // Sons et musique : appelés avant tout « return » anticipé, comme tous les hooks.
+  const heroSeat = gameState && userId ? gameState.players.findIndex((p) => p.id === userId) : -1;
+  const isBetting = gameState?.stage === "playing" && gameState.phase !== "waiting" && gameState.phase !== "showdown";
+  // Change à chaque décision du joueur : l'historique avance toujours entre deux de ses tours.
+  const myTurnKey =
+    isBetting && heroSeat >= 0 && gameState.currentPlayerIndex === heroSeat ? `${gameState.phase}:${gameState.history.length}` : null;
+  useGameSounds(gameState, handResult, myTurnKey);
+  useBackgroundMusic();
+
   function handleLeave() {
     router.push("/lobby");
   }
@@ -105,6 +119,21 @@ export default function GameTablePage() {
   const revealed = showdown?.revealedHands ?? [];
   // Les 5 cartes de chaque main gagnante. Vide si tout le monde s'est couché.
   const winningCards = new Set(showdown?.winners.flatMap((w) => w.hand?.bestCards.map(cardKey) ?? []));
+
+  // Dernier tapis de la main, pour le bandeau « Tapis ! ». La clé change à chaque nouveau tapis.
+  const allInIndex = gameState.history.findLastIndex((e) => allInPlayers([e]).length > 0);
+  const allInEvent = allInIndex >= 0 ? gameState.history[allInIndex] : null;
+  const allInName = allInEvent && "playerId" in allInEvent ? gameState.players.find((p) => p.id === allInEvent.playerId)?.name : undefined;
+  const handKey = JSON.stringify(gameState.history[0] ?? null);
+
+  const topWinner = showdown?.winners.reduce((a, b) => (b.amountWon > a.amountWon ? b : a));
+  const nameOf = (id: string) => gameState.players.find((p) => p.id === id)?.name ?? "?";
+  // Pot partagé : tous les gagnants sont annoncés.
+  const winTitle =
+    showdown && showdown.winners.length > 1
+      ? `Partage : ${showdown.winners.map((w) => nameOf(w.playerId)).join(" et ")}`
+      : topWinner && `${nameOf(topWinner.playerId)} gagne ${topWinner.amountWon.toLocaleString("fr-FR")}`;
+  const topRank = showdown ? winningRank(showdown) : null;
 
   function toShownCard(card: Card) {
     return { ...toDisplayCard(card), dimmed: winningCards.size > 0 && !winningCards.has(cardKey(card)) };
@@ -152,6 +181,7 @@ export default function GameTablePage() {
             <Info size={14} />
             <span className="hidden md:inline">Combinaisons</span>
           </button>
+          <SoundControls buttonClassName={NAV_BUTTON} />
           <button onClick={handleLeave} aria-label="Quitter la table" className={`${NAV_BUTTON} hover:!text-rose-400`}>
             <LogOut size={14} />
             <span className="hidden md:inline">Quitter</span>
@@ -176,7 +206,9 @@ export default function GameTablePage() {
           {/* Community Cards */}
           <div className="relative z-10 flex flex-col items-center gap-3">
             {/* Le pot des tours précédents. Les mises du tour en cours sont devant chaque joueur. */}
-            <ChipStack amount={gameState.pot} label="Pot" />
+            <div key={gameState.pot} className="motion-safe:animate-fx-bump">
+              <ChipStack amount={gameState.pot} label="Pot" />
+            </div>
             <div className="flex gap-1.5 md:gap-3">
               {gameState.communityCards.map((card, i) => (
                 <PlayingCard key={i} {...toShownCard(card)} delay={i * 150} />
@@ -189,6 +221,18 @@ export default function GameTablePage() {
                 .join(", ")}
             </p>
           </div>
+
+          {allInName && allInIndex >= 0 && !showdown && <AllInBanner name={allInName} seed={`${handKey}:${allInIndex}`} />}
+          {myTurnKey && <TurnBanner seed={myTurnKey} />}
+          {showdown && topWinner && (
+            <WinCelebration
+              tier={winTier(topRank)}
+              animationName={topRank ?? "victoire"}
+              title={winTitle || ""}
+              subtitle={topRank ? HAND_LABELS[topRank] : "Les autres se sont couchés"}
+              seed={`${handKey}:${showdown.winners.map((w) => w.playerId).join()}`}
+            />
+          )}
 
           {/* Players */}
           {hero && (

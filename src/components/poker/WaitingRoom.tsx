@@ -1,5 +1,6 @@
 import { LogOut, Play, User } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { SoundControls } from "@/components/fx/SoundControls";
 import type { GameState } from "@/lib/types/game";
 
 interface WaitingRoomProps {
@@ -19,8 +20,11 @@ export function WaitingRoom({ gameState, userId, error, onStart, onLeave }: Wait
 
   return (
     <main className="min-h-screen bg-zinc-950 text-zinc-100 font-sans flex items-center justify-center p-6">
-      <GlassCard className="w-full max-w-md">
-        <h1 className="text-xl font-black text-white break-words">{gameState.id}</h1>
+      <GlassCard className="w-full max-w-md !overflow-visible">
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-xl font-black text-white break-words">{gameState.id}</h1>
+          <SoundControls buttonClassName="flex items-center gap-2 p-2.5 bg-zinc-900/80 border border-white/5 rounded-full text-xs font-bold text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all" />
+        </div>
         <p className="text-sm text-zinc-400 mt-1">
           Mise de {settings.buyIn.toLocaleString("fr-FR")} jetons, prélevée au lancement. Personne ne peut entrer ensuite.
         </p>

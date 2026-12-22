@@ -33,7 +33,8 @@ export function PlayerSeat({ position, stack, name, isUser = false, active = fal
   // La mise est posée du côté du centre de la table : sous les places du haut, au-dessus des autres.
   const betBelow = position.startsWith("top");
   const betChips = bet > 0 && (
-    <div className={betBelow ? "mt-2" : "mb-2"}>
+    // La clé change avec la mise : les jetons arrivent à chaque relance.
+    <div key={bet} className={`${betBelow ? "mt-2" : "mb-2"} motion-safe:animate-fx-chip-in`}>
       <ChipStack amount={bet} label={`Mise de ${name}`} />
     </div>
   );
@@ -45,7 +46,7 @@ export function PlayerSeat({ position, stack, name, isUser = false, active = fal
         {cards ? (
           cards.map((card, i) => (
             <div key={i} className={`transform ${i === 1 ? "rotate-6" : "-rotate-6"}`}>
-              <PlayingCard suit={card.suit} rank={card.rank} dimmed={card.dimmed} size="small" />
+              <PlayingCard suit={card.suit} rank={card.rank} dimmed={card.dimmed} size="small" delay={i * 120} />
             </div>
           ))
         ) : (
@@ -61,6 +62,8 @@ export function PlayerSeat({ position, stack, name, isUser = false, active = fal
         relative px-3 md:px-4 py-2 rounded-2xl backdrop-blur-xl border transition-all duration-300 min-w-[92px] md:min-w-[100px] text-center
         ${active || amountWon ? "bg-emerald-950/80 border-emerald-500/50 shadow-[0_0_30px_rgba(16,185,129,0.2)]" : "bg-zinc-900/60 border-white/5"}
         ${isUser ? "scale-110 -translate-y-2" : ""}
+        ${active && isUser ? "motion-safe:animate-fx-glow" : ""}
+        ${amountWon ? "motion-safe:animate-fx-bump" : ""}
       `}>
         <div className="flex items-center justify-center gap-2 mb-1">
           {isUser && <User size={12} className="text-emerald-400" />}
