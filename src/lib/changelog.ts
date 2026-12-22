@@ -12,6 +12,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.6.0",
+    date: "2026-12-22",
+    title: "La mascotte fête les victoires",
+    changes: [
+      "Une vidéo de la mascotte pour chaque combinaison gagnante : carte haute, paire, deux paires, brelan, couleur, full, quinte flush et quinte flush royale.",
+      "Les cartes du tableau et le nom du gagnant restent lisibles par-dessus.",
+      "Si ton appareil demande moins d'animations, ou si la vidéo ne charge pas, la fête reste discrète.",
+    ],
+  },
+  {
     version: "0.5.0",
     date: "2026-12-22",
     title: "Mini-jeu pour revenir dans la partie",

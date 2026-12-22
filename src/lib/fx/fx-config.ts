@@ -68,6 +68,21 @@ export function parseFxConfig(raw: unknown): FxConfig {
   return config;
 }
 
+/**
+ * Animation à jouer, ou null pour l'effet par défaut : rien de déclaré, fichier qui n'a pas pu
+ * se charger, ou animations réduites par le système (on ne joue alors aucune vidéo).
+ */
+export function pickAnimation(
+  config: FxConfig | null,
+  name: AnimationName,
+  fallback: AnimationName | undefined,
+  { reducedMotion, failed }: { reducedMotion: boolean; failed: (src: string) => boolean }
+): FxAnimation | null {
+  const animation = config?.animations[name] ?? (fallback ? config?.animations[fallback] : undefined);
+  if (!animation || reducedMotion || failed(animation.src)) return null;
+  return animation;
+}
+
 let loading: Promise<FxConfig> | null = null;
 
 /** fx.json, lu une seule fois par page. */

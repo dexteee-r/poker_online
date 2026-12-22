@@ -7,7 +7,8 @@ import { PlayingCard } from "@/components/poker/PlayingCard";
 import { PlayerSeat, type SeatPosition } from "@/components/poker/PlayerSeat";
 import { BetControls } from "@/components/poker/BetControls";
 import { ChipStack } from "@/components/poker/ChipStack";
-import { AllInBanner, TurnBanner, WinCelebration } from "@/components/fx/FxEffects";
+import { AllInBanner, TurnBanner, WinCelebration, WinVideo } from "@/components/fx/FxEffects";
+import { usePreloadFxVideos } from "@/lib/fx/video-store";
 import { SoundControls } from "@/components/fx/SoundControls";
 import { allInPlayers, winningRank, winTier } from "@/lib/fx/game-events";
 import { useBackgroundMusic } from "@/lib/fx/sound-player";
@@ -83,6 +84,7 @@ export default function GameTablePage() {
     isBetting && heroSeat >= 0 && gameState.currentPlayerIndex === heroSeat ? `${gameState.phase}:${gameState.history.length}` : null;
   useGameSounds(gameState, handResult, myTurnKey);
   useBackgroundMusic();
+  usePreloadFxVideos();
 
   function handleLeave() {
     router.push("/lobby");
@@ -208,6 +210,11 @@ export default function GameTablePage() {
       <div className="relative flex-1 max-w-[1400px] mx-auto w-full flex flex-col lg:grid lg:grid-cols-12 gap-6 z-10 h-full">
         {/* The Table */}
         <div className="col-span-12 lg:col-span-9 relative bg-gradient-to-br from-emerald-950/40 to-zinc-950/80 rounded-[3rem] md:rounded-[4rem] border border-emerald-500/10 shadow-[inset_0_0_100px_rgba(16,185,129,0.03)] flex items-center justify-center min-h-[460px] flex-1 backdrop-blur-sm">
+          {/* Vidéo de victoire : sous le tableau et les sièges, qui restent lisibles par-dessus. */}
+          {showdown && topWinner && (
+            <WinVideo animationName={topRank ?? "victoire"} seed={`${handKey}:${showdown.winners.map((w) => w.playerId).join()}`} />
+          )}
+
           {/* Community Cards */}
           <div className="relative z-10 flex flex-col items-center gap-3">
             {/* Le pot des tours précédents. Les mises du tour en cours sont devant chaque joueur. */}

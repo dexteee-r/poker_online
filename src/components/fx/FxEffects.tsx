@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadFxConfig, type AnimationName, type FxAnimation, type FxConfig } from "@/lib/fx/fx-config";
+import { loadFxConfig, pickAnimation, type AnimationName, type FxAnimation, type FxConfig } from "@/lib/fx/fx-config";
 import type { WinTier } from "@/lib/fx/game-events";
+import { isVideoFailed, markVideoFailed, usePrefersReducedMotion, useVideoFailed } from "@/lib/fx/video-store";
 
 /** fx.json, une fois chargé. */
 function useFxConfig(): FxConfig | null {
@@ -17,14 +18,50 @@ function useFxConfig(): FxConfig | null {
   return config;
 }
 
+// Les vidéos ont un fond opaque : les bords s'effacent en dégradé. Pas de mix-blend-mode,
+// qui rendrait transparents les noirs de l'image (la robe de la mascotte).
+const SOFT_EDGES: React.CSSProperties = {
+  maskImage: "radial-gradient(closest-side, #000 62%, transparent 100%)",
+  WebkitMaskImage: "radial-gradient(closest-side, #000 62%, transparent 100%)",
+};
+
+/**
+ * Animation choisie dans fx.json, ou null s'il faut l'effet par défaut : rien de déclaré,
+ * fichier qui n'a pas pu se charger, ou animations réduites par le système.
+ */
+function usePlayableAnimation(name: AnimationName, fallback?: AnimationName): FxAnimation | null {
+  const config = useFxConfig();
+  const reducedMotion = usePrefersReducedMotion();
+  useVideoFailed(undefined); // se réabonne : un échec de chargement relance le rendu
+  return pickAnimation(config, name, fallback, { reducedMotion, failed: isVideoFailed });
+}
+
 /** Animation fournie par l'utilisateur (vidéo ou image animée), jouée une fois. */
-function CustomAnimation({ animation }: { animation: FxAnimation }) {
-  const className = "max-h-[60%] max-w-[70%] object-contain";
+function CustomAnimation({ animation, className, style }: { animation: FxAnimation; className: string; style?: React.CSSProperties }) {
+  const onError = () => markVideoFailed(animation.src); // on revient à l'effet par défaut
   return animation.kind === "video" ? (
-    <video src={animation.src} autoPlay muted playsInline className={className} />
+    <video src={animation.src} autoPlay muted playsInline preload="auto" onError={onError} className={className} style={style} />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element -- GIF ou WebP animé : next/image le figerait
-    <img src={animation.src} alt="" className={className} />
+    <img src={animation.src} alt="" onError={onError} className={className} style={style} />
+  );
+}
+
+/**
+ * Vidéo de victoire de la combinaison. À placer SOUS les cartes et les sièges : elle reste
+ * visible autour, et le tableau reste lisible. Rien si l'effet par défaut s'applique.
+ */
+export function WinVideo({ animationName, seed }: { animationName: AnimationName; seed: string }) {
+  const animation = usePlayableAnimation(animationName, "victoire");
+  if (!animation) return null;
+  return (
+    <div
+      key={seed}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center overflow-hidden rounded-[inherit] animate-fx-fade-long"
+    >
+      <CustomAnimation animation={animation} className="aspect-square h-[96%] max-w-full object-cover" style={SOFT_EDGES} />
+    </div>
   );
 }
 
@@ -89,8 +126,8 @@ interface WinCelebrationProps {
 
 /** Fête de fin de main, plus grande selon la combinaison gagnante. */
 export function WinCelebration({ tier, animationName, title, subtitle, seed }: WinCelebrationProps) {
-  const config = useFxConfig();
-  const custom = config?.animations[animationName] ?? config?.animations.victoire;
+  // La vidéo, s'il y en a une, est affichée sous le tableau par WinVideo : ici, pas de confettis en plus.
+  const video = usePlayableAnimation(animationName, "victoire");
   const big = tier === "grande" || tier === "legendaire";
 
   return (
@@ -102,13 +139,7 @@ export function WinCelebration({ tier, animationName, title, subtitle, seed }: W
     >
       {/* Deux éléments : une seule animation CSS par élément, sinon la secousse empêcherait le fondu. */}
       <div className={`relative h-full ${tier === "legendaire" ? "motion-safe:animate-fx-shake" : ""}`}>
-      {custom ? (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <CustomAnimation animation={custom} />
-        </div>
-      ) : (
-        <Particles tier={tier} seed={seed} />
-      )}
+      {!video && <Particles tier={tier} seed={seed} />}
       {/* Collé en haut de la table : les cartes du tableau restent lisibles pendant l'abattage. */}
       <div className="absolute inset-x-0 top-3 flex justify-center">
       <div className="rounded-2xl bg-zinc-950/80 px-6 py-2 text-center backdrop-blur-sm motion-safe:animate-fx-pop">
@@ -125,15 +156,14 @@ export function WinCelebration({ tier, animationName, title, subtitle, seed }: W
 
 /** « TAPIS ! » en grand quand un joueur mise tout. */
 export function AllInBanner({ name, seed }: { name: string; seed: string }) {
-  const config = useFxConfig();
-  const custom = config?.animations.tapis;
+  const custom = usePlayableAnimation("tapis");
   return (
     <div
       key={seed}
       className="pointer-events-none absolute inset-0 z-30 rounded-[inherit] bg-[radial-gradient(circle,rgba(244,63,94,0.25),transparent_65%)] animate-fx-fade"
     >
       <div className="flex h-full flex-col items-center justify-center motion-safe:animate-fx-shake">
-      {custom && <CustomAnimation animation={custom} />}
+      {custom && <CustomAnimation animation={custom} className="max-h-[60%] max-w-[70%] object-contain" />}
       <p className="text-5xl font-black uppercase italic text-rose-400 drop-shadow-[0_0_25px_rgba(244,63,94,0.8)] md:text-7xl motion-safe:animate-fx-slam">
         Tapis !
       </p>
@@ -145,11 +175,10 @@ export function AllInBanner({ name, seed }: { name: string; seed: string }) {
 
 /** « À toi de jouer », bref, au début de son tour. */
 export function TurnBanner({ seed }: { seed: string }) {
-  const config = useFxConfig();
-  const custom = config?.animations.tour;
+  const custom = usePlayableAnimation("tour");
   return (
     <div key={seed} className="pointer-events-none absolute inset-x-0 top-1/3 z-30 flex flex-col items-center animate-fx-fade">
-      {custom && <CustomAnimation animation={custom} />}
+      {custom && <CustomAnimation animation={custom} className="max-h-40 max-w-[70%] object-contain" />}
       <p className="rounded-full border border-emerald-400/40 bg-emerald-950/90 px-6 py-2 text-sm font-black uppercase tracking-widest text-emerald-300 shadow-[0_0_40px_rgba(16,185,129,0.35)] motion-safe:animate-fx-pop">
         À toi de jouer
       </p>

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseFxConfig, SOUND_NAMES } from "../fx-config";
+import { parseFxConfig, pickAnimation, SOUND_NAMES } from "../fx-config";
 import { DEFAULT_FX_SETTINGS, parseFxSettings } from "../fx-settings";
 import { allInPlayers, newHandEvents, soundsForEvents, winningRank, winTier } from "../game-events";
 import type { HandEvent, HandEvaluation, HandResult } from "../../types/game";
@@ -13,6 +13,26 @@ describe("fichier fx.json", () => {
     const { sounds } = parseFxConfig(raw);
     expect(Object.keys(sounds).sort()).toEqual([...SOUND_NAMES].sort());
     for (const src of Object.values(sounds)) expect(fs.existsSync(path.join(publicDir, decodeURI(src!)))).toBe(true);
+  });
+
+  it("les vidéos de victoire déclarées existent, en MP4 H.264 sans son, de moins de 1,5 Mo", () => {
+    const publicDir = path.resolve("public");
+    const raw = JSON.parse(fs.readFileSync(path.join(publicDir, "fx", "fx.json"), "utf8"));
+    const { animations } = parseFxConfig(raw);
+    const declared = Object.entries(animations);
+    expect(declared.length).toBeGreaterThan(0);
+    for (const [name, animation] of declared) {
+      const file = path.join(publicDir, decodeURI(animation!.src));
+      expect(fs.existsSync(file), name).toBe(true);
+      expect(animation!.kind).toBe("video");
+      const bytes = fs.readFileSync(file);
+      expect(bytes.length, name).toBeLessThan(1.5 * 1024 * 1024);
+      expect(bytes.includes("avc1"), `${name} en H.264`).toBe(true);
+      expect(bytes.includes("soun"), `${name} sans piste son`).toBe(false);
+    }
+    // Pas encore validées : effet par défaut.
+    expect(raw.animations.straight).toBeNull();
+    expect(raw.animations.four_of_a_kind).toBeNull();
   });
 
   it("reconnaît une vidéo, une image animée, et l'encode pour l'adresse", () => {
@@ -38,6 +58,26 @@ describe("fichier fx.json", () => {
   it("fichier absent ou abîmé : aucun effet personnalisé, le jeu continue", () => {
     expect(parseFxConfig(null)).toEqual({ sounds: {}, animations: {} });
     expect(parseFxConfig({ sons: "oui" })).toEqual({ sounds: {}, animations: {} });
+  });
+});
+
+describe("choix de l'animation de victoire", () => {
+  const config = parseFxConfig({ animations: { flush: "v/flush.mp4", victoire: "v/bravo.mp4" } });
+  const normal = { reducedMotion: false, failed: () => false };
+
+  it("la vidéo de la combinaison, sinon celle de toutes les victoires", () => {
+    expect(pickAnimation(config, "flush", "victoire", normal)?.src).toBe("/fx/v/flush.mp4");
+    expect(pickAnimation(config, "two_pair", "victoire", normal)?.src).toBe("/fx/v/bravo.mp4");
+    expect(pickAnimation(config, "two_pair", undefined, normal)).toBeNull();
+    expect(pickAnimation(null, "flush", "victoire", normal)).toBeNull(); // fx.json pas encore lu
+  });
+
+  it("animations réduites par le système : aucune vidéo", () => {
+    expect(pickAnimation(config, "flush", "victoire", { ...normal, reducedMotion: true })).toBeNull();
+  });
+
+  it("vidéo qui n'a pas pu se charger : effet par défaut", () => {
+    expect(pickAnimation(config, "flush", "victoire", { ...normal, failed: (src) => src.includes("flush") })).toBeNull();
   });
 });
 
