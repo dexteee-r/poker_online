@@ -22,6 +22,7 @@ import { SUIT_SYMBOLS } from "@/components/poker/MiniCard";
 import { Dialog } from "@/components/ui/Dialog";
 import { JoinRejected } from "@/components/poker/JoinRejected";
 import { WaitingRoom } from "@/components/poker/WaitingRoom";
+import { SeatNotices } from "@/components/poker/SeatNotices";
 import { MinigamePanel } from "@/components/minigame/MinigamePanel";
 import { getBetToMatch, getRaiseLimits } from "@/lib/poker/bets";
 import { HAND_LABELS } from "@/lib/poker/hand-labels";
@@ -51,7 +52,7 @@ export default function GameTablePage() {
   const router = useRouter();
   const {
     gameState, isConnected, gameOver, rejection, handResult, error, startGame, playAgain, fold, check, call, raise,
-    minigameResult, startMinigameRun, sendMinigameScore, rebuy,
+    minigameResult, startMinigameRun, sendMinigameScore, rebuy, notices,
   } = usePokerGame(tableId);
 
   const [userId, setUserId] = useState<string | null>(null);
@@ -113,7 +114,10 @@ export default function GameTablePage() {
 
   if (gameState.stage !== "playing") {
     return (
-      <WaitingRoom gameState={gameState} userId={userId} error={error} onStart={startGame} onLeave={handleLeave} />
+      <>
+        <WaitingRoom gameState={gameState} userId={userId} error={error} onStart={startGame} onLeave={handleLeave} />
+        <SeatNotices notices={notices} />
+      </>
     );
   }
 
@@ -297,6 +301,8 @@ export default function GameTablePage() {
           </div>
         </section>
       </div>
+
+      <SeatNotices notices={notices} />
 
       {error && (
         <p role="alert" className="max-w-[1700px] mx-auto w-full text-center text-rose-400 text-sm z-20">

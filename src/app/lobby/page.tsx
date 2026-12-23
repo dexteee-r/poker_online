@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { io, type Socket } from "socket.io-client";
-import { Plus, RefreshCw, Users } from "lucide-react";
+import { io } from "socket.io-client";
+import { Plus, Users } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
@@ -51,7 +51,6 @@ export default function LobbyPage() {
   const [settings, setSettings] = useState<TableSettings>(DEFAULT_TABLE_SETTINGS);
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [isConnected, setIsConnected] = useState(false);
-  const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
     fetch("/api/player/summary")
@@ -65,7 +64,6 @@ export default function LobbyPage() {
 
   useEffect(() => {
     const socket = io({ withCredentials: true });
-    socketRef.current = socket;
 
     socket.on("connect", () => {
       setIsConnected(true);
@@ -78,10 +76,6 @@ export default function LobbyPage() {
       socket.disconnect();
     };
   }, []);
-
-  function refresh() {
-    socketRef.current?.emit(SOCKET_EVENTS.LIST_TABLES);
-  }
 
   function joinTable(tableId: string) {
     router.push(`/game/${tableId}`);
@@ -203,16 +197,14 @@ export default function LobbyPage() {
         </GlassCard>
 
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold uppercase tracking-widest text-zinc-500">
-            Tables ouvertes {isConnected ? "" : "(connexion...)"}
-          </h2>
-          <button
-            onClick={refresh}
-            className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-emerald-400 transition-colors uppercase tracking-widest font-bold"
-          >
-            <RefreshCw size={12} />
-            Rafraîchir
-          </button>
+          <h2 className="text-xs font-bold uppercase tracking-widest text-zinc-500">Tables ouvertes</h2>
+          <p role="status" className="flex items-center gap-2 text-xs text-zinc-500">
+            <span
+              aria-hidden
+              className={`h-2 w-2 rounded-full ${isConnected ? "bg-emerald-400 motion-safe:animate-pulse" : "bg-amber-400"}`}
+            />
+            {isConnected ? "En direct" : "Connexion…"}
+          </p>
         </div>
 
         {tables.length === 0 && (

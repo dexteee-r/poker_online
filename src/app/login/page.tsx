@@ -65,7 +65,7 @@ export default function AuthPage() {
       {/* Back */}
       <div className="absolute top-8 left-8 z-20">
         <Link href="/" className="text-zinc-500 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors flex items-center gap-2">
-          <ArrowRight size={14} className="rotate-180" /> Return
+          <ArrowRight size={14} className="rotate-180" /> Retour
         </Link>
       </div>
 
@@ -75,7 +75,7 @@ export default function AuthPage() {
           <h1 className="text-2xl font-black tracking-tighter uppercase italic text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-400 mb-4">
             The High Roller
           </h1>
-          <SecurityBadge text="Private Server" />
+          <SecurityBadge text="Serveur privé" />
         </div>
 
         {/* Glass Panel */}
@@ -88,13 +88,13 @@ export default function AuthPage() {
               onClick={() => { setIsLogin(true); setError(""); }}
               className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-widest rounded-lg transition-all ${isLogin ? "bg-zinc-800 text-white shadow-md border border-white/10" : "text-zinc-500 hover:text-zinc-300"}`}
             >
-              Sign In
+              Connexion
             </button>
             <button
               onClick={() => { setIsLogin(false); setError(""); }}
               className={`flex-1 py-2.5 text-xs font-bold uppercase tracking-widest rounded-lg transition-all ${!isLogin ? "bg-zinc-800 text-white shadow-md border border-white/10" : "text-zinc-500 hover:text-zinc-300"}`}
             >
-              Join Beta
+              Inscription
             </button>
           </div>
 
@@ -107,18 +107,18 @@ export default function AuthPage() {
           )}
 
           <form onSubmit={handleSubmit} className="flex flex-col">
-            <GlassInput icon={Mail} type="email" name="email" placeholder="Email Address" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            <GlassInput icon={Lock} type="password" name="password" placeholder="Master Password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <GlassInput icon={Mail} type="email" name="email" placeholder="Adresse email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <GlassInput icon={Lock} type="password" name="password" placeholder="Mot de passe" required value={password} onChange={(e) => setPassword(e.target.value)} />
 
             {/* Signup-only fields */}
             {!isLogin && (
               <div>
-                <GlassInput icon={KeyRound} type="password" name="confirmPassword" placeholder="Confirm Password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+                <GlassInput icon={KeyRound} type="password" name="confirmPassword" placeholder="Confirmer le mot de passe" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
 
                 <div className="my-6 border-t border-white/5 pt-6">
                   <div className="flex items-center gap-2 text-emerald-400 mb-4">
                     <Fingerprint size={16} />
-                    <span className="text-[10px] font-bold uppercase tracking-widest">Access Verification</span>
+                    <span className="text-[10px] font-bold uppercase tracking-widest">Code d&apos;invitation</span>
                   </div>
 
                   <div className="relative group mb-4">
@@ -129,6 +129,7 @@ export default function AuthPage() {
                       type="text"
                       name="inviteToken"
                       placeholder="VIP-XXXX-XXXX"
+                      aria-label="Code d'invitation"
                       required
                       value={inviteToken}
                       onChange={(e) => setInviteToken(e.target.value)}
@@ -139,7 +140,7 @@ export default function AuthPage() {
                   <div className="bg-zinc-950/50 border border-white/5 rounded-lg p-3 flex gap-3 mt-4">
                     <AlertTriangle size={16} className="text-zinc-500 flex-shrink-0 mt-0.5" />
                     <p className="text-[10px] text-zinc-400 leading-relaxed">
-                      L&apos;acc&egrave;s &agrave; <strong>The High Roller</strong> est strictement sur invitation (Closed Beta). Demandez votre token d&apos;acc&egrave;s cryptographique &agrave; l&apos;administrateur du r&eacute;seau.
+                      L&apos;inscription &agrave; <strong>The High Roller</strong> se fait uniquement sur invitation. Demande ton code &agrave; l&apos;administrateur du site.
                     </p>
                   </div>
                 </div>
@@ -154,16 +155,16 @@ export default function AuthPage() {
               {loading ? (
                 <Loader2 size={16} className="animate-spin" />
               ) : isLogin ? (
-                <>Authenticate <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" /></>
+                <>Se connecter <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" /></>
               ) : (
-                <>Validate Token <Shield size={16} className="group-hover:scale-110 transition-transform" /></>
+                <>Créer mon compte <Shield size={16} className="group-hover:scale-110 transition-transform" /></>
               )}
             </button>
           </form>
         </div>
 
         <div className="text-center mt-8 text-[10px] text-zinc-600 uppercase tracking-widest font-mono flex flex-col items-center gap-2">
-          <p>Invite Only</p>
+          <p>Sur invitation uniquement</p>
         </div>
       </main>
     </div>

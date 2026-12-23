@@ -81,13 +81,13 @@ export default function LandingPage() {
         <section className="pt-32 pb-24 px-6 max-w-[1400px] mx-auto flex flex-col items-center text-center">
           <div className="inline-flex items-center gap-3 px-4 py-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-xl mb-10 shadow-lg">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_10px_#10b981]" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-300">Private Tables - Invite Only</span>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-300">Tables privées · sur invitation</span>
           </div>
 
           <h2 className="text-5xl md:text-7xl lg:text-[90px] font-black tracking-tighter uppercase mb-8 leading-[0.9] drop-shadow-2xl">
-            Redefining <br />
+            Le poker <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 italic pr-4">
-              Online Poker
+              entre potes
             </span>
           </h2>
 
@@ -98,7 +98,7 @@ export default function LandingPage() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-6 w-full sm:w-auto">
             <a href="/login" className="w-full sm:w-auto px-10 py-4 bg-white text-zinc-950 hover:bg-zinc-200 hover:scale-105 text-sm font-black uppercase tracking-widest rounded-full transition-all flex items-center justify-center gap-3 group shadow-[0_0_30px_rgba(255,255,255,0.2)]">
               <PlayCircle size={20} className="group-hover:scale-110 transition-transform" />
-              Join the Tables
+              Rejoindre les tables
             </a>
           </div>
 
@@ -119,7 +119,7 @@ export default function LandingPage() {
         <section id="features" className="py-24 px-6 max-w-[1400px] mx-auto flex flex-col items-center">
           <div className="text-center mb-16 flex flex-col items-center">
             <h2 className="text-3xl md:text-5xl font-black uppercase tracking-tighter mb-6 drop-shadow-lg">
-              Built for <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">Fair Play</span>
+              Un jeu <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">fair-play</span>
             </h2>
             <p className="text-zinc-500 text-sm uppercase tracking-widest font-mono bg-zinc-900/50 px-4 py-2 rounded-lg border border-white/5 inline-block">
               Le serveur fait autorit&eacute;
@@ -129,17 +129,17 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl">
             <FeatureCard
               icon={Shuffle}
-              title="Secure Shuffle"
+              title="Mélange sûr"
               description="Chaque main est mélangée par le serveur avec un générateur aléatoire cryptographique, impossible à deviner."
             />
             <FeatureCard
               icon={EyeOff}
-              title="Hidden Cards"
+              title="Cartes cachées"
               description="Les cartes des autres joueurs ne sont jamais envoyées à ton navigateur avant l'abattage."
             />
             <FeatureCard
               icon={Shield}
-              title="Server Referee"
+              title="Le serveur arbitre"
               description="Le serveur contrôle chaque action et calcule les pots. Un navigateur modifié ne peut pas tricher sur les mises."
             />
           </div>

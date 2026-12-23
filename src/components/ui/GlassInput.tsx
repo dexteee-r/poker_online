@@ -22,6 +22,7 @@ export function GlassInput({ icon: Icon, type, placeholder, name, required, valu
         type={type}
         name={name}
         placeholder={placeholder}
+        aria-label={placeholder}
         required={required}
         value={value}
         onChange={onChange}

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
 import { settingsFromQuery } from "@/lib/poker/table-settings";
-import type { GameOutcome, GameState, HandResult, JoinRejection, PlayerAction, MinigameResult } from "@/lib/types/game";
+import { pushNotice, SEAT_NOTICE_MS, seatNoticeText, type DisplayedNotice, type SeatNoticeKind } from "@/lib/socket/seat-notices";
+import type { GameOutcome, GameState, HandResult, JoinRejection, PlayerAction, MinigameResult, SeatNotice } from "@/lib/types/game";
 
 const ERROR_DISPLAY_MS = 5_000;
 
@@ -25,6 +26,7 @@ export function usePokerGame(tableId: string) {
   const [rejection, setRejection] = useState<JoinRejection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [minigameResult, setMinigameResult] = useState<MinigameResult | null>(null);
+  const [notices, setNotices] = useState<DisplayedNotice[]>([]);
   const socketRef = useRef<Socket | null>(null);
   // Partie finie ou place refusée : une reconnexion automatique ne doit pas nous rasseoir.
   const isDoneRef = useRef(false);
@@ -39,6 +41,20 @@ export function usePokerGame(tableId: string) {
   useEffect(() => {
     const socket = io({ withCredentials: true });
     socketRef.current = socket;
+    // WS-4 : chaque annonce s'efface toute seule.
+    const noticeTimers = new Set<ReturnType<typeof setTimeout>>();
+    let noticeKey = 0;
+    const announce = (kind: SeatNoticeKind) => (notice: SeatNotice) => {
+      const key = ++noticeKey;
+      setNotices((list) => pushNotice(list, { key, kind, text: seatNoticeText(kind, notice) }));
+      const timer = setTimeout(() => {
+        noticeTimers.delete(timer);
+        setNotices((list) => list.filter((n) => n.key !== key));
+      }, SEAT_NOTICE_MS);
+      noticeTimers.add(timer);
+    };
+    socket.on(SOCKET_EVENTS.PLAYER_JOINED, announce("joined"));
+    socket.on(SOCKET_EVENTS.PLAYER_LEFT, announce("left"));
 
     socket.on("connect", () => {
       setIsConnected(true);
@@ -64,6 +80,7 @@ export function usePokerGame(tableId: string) {
     socket.on(SOCKET_EVENTS.ERROR, ({ message }: { message: string }) => setError(message));
 
     return () => {
+      noticeTimers.forEach(clearTimeout);
       socket.emit(SOCKET_EVENTS.LEAVE_TABLE);
       socket.disconnect();
     };
@@ -138,6 +155,7 @@ export function usePokerGame(tableId: string) {
     raise,
     allIn,
     minigameResult,
+    notices,
     startMinigameRun,
     sendMinigameScore,
     rebuy,

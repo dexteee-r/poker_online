@@ -51,7 +51,7 @@ export function InvitePanel() {
       <div>
         <div className="flex items-center gap-2 mb-6">
           <KeyRound className="text-amber-500" size={20} />
-          <h2 className="text-sm font-bold uppercase tracking-widest text-white">Invite Generator</h2>
+          <h2 className="text-sm font-bold uppercase tracking-widest text-white">Codes d&apos;invitation</h2>
         </div>
         <p className="text-xs text-zinc-400 leading-relaxed mb-6">
           Un code par ami : il crée un seul compte et expire après 7 jours. Les codes utilisés ou expirés disparaissent
@@ -97,7 +97,7 @@ export function InvitePanel() {
           <Loader2 size={14} className="animate-spin" />
         ) : (
           <>
-            <Terminal size={14} /> Generate New Key
+            <Terminal size={14} /> Créer un code
           </>
         )}
       </button>

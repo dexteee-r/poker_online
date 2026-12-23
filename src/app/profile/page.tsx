@@ -21,7 +21,7 @@ function OverviewGrid({ user, summary, onRenamed }: { user: AuthUser; summary: P
             <User size={28} className="text-zinc-300 relative z-10" />
           </div>
           <div className="px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-[9px] font-mono text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
-            <Shield size={10} /> {user.role === "admin" ? "Admin - Root Access" : "Level 1 - Player"}
+            <Shield size={10} /> {user.role === "admin" ? "Administrateur" : "Joueur"}
           </div>
         </div>
 
@@ -31,9 +31,9 @@ function OverviewGrid({ user, summary, onRenamed }: { user: AuthUser; summary: P
         </div>
 
         <div className="mt-6 pt-6 border-t border-white/5 flex justify-between items-center">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Role</span>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-600">Rôle</span>
           <span className="text-xs font-mono text-zinc-400 bg-zinc-950 px-3 py-1.5 rounded-lg border border-white/5 uppercase">
-            {user.role}
+            {user.role === "admin" ? "Admin" : "Joueur"}
           </span>
         </div>
         {user.role === "admin" && (
@@ -51,16 +51,16 @@ function OverviewGrid({ user, summary, onRenamed }: { user: AuthUser; summary: P
         <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-600/10 blur-[100px] rounded-full pointer-events-none" />
         <div className="flex items-center gap-3 mb-4">
           <Wallet className="text-emerald-500" size={20} />
-          <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Network Ledger</span>
+          <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Solde</span>
         </div>
         <div className="text-6xl md:text-8xl font-mono text-transparent bg-clip-text bg-gradient-to-r from-white to-zinc-500 tracking-tighter drop-shadow-2xl mb-4">
-          {"\u20AE"} {user.chips.toLocaleString()}
+          {"\u20AE"} {user.chips.toLocaleString("fr-FR")}
         </div>
         <Link
           href="/recharge"
           className="self-start relative inline-flex items-center gap-2 px-4 py-2 bg-zinc-950/80 rounded-lg border border-white/5 text-xs text-zinc-300 hover:text-white hover:border-amber-500/40 transition-colors"
         >
-          <Coins size={14} className="text-amber-500" /> Recharge
+          <Coins size={14} className="text-amber-500" /> Recharger
         </Link>
       </GlassCard>
 
@@ -147,7 +147,7 @@ export default function ProfilePage() {
         <div className="mt-8 bg-zinc-900/30 border border-blue-500/20 rounded-2xl p-4 flex items-start md:items-center gap-4 max-w-3xl mx-auto">
           <AlertTriangle size={18} className="text-blue-500 flex-shrink-0 mt-0.5 md:mt-0" />
           <p className="text-[10px] text-zinc-500 leading-relaxed font-mono uppercase tracking-wider">
-            Disclaimer: {"\u20AE"} values represent internal network state only. The Underground Suite does not process fiat currency. Private agreements apply offline.
+            Les jetons {"\u20AE"} sont fictifs : ils n&apos;ont aucune valeur et ne s&apos;achètent pas.
           </p>
         </div>
       </main>

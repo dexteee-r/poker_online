@@ -6,7 +6,7 @@ import type { ApplyActionResult } from "../src/lib/poker/game-state";
 import { MAX_SOCKETS_PER_PLAYER, NEXT_HAND_DELAY_MS, RECONNECT_GRACE_MS, SHOWDOWN_DELAY_MS, TURN_TIME_OVERRIDE_MS } from "./config";
 import { parseTableSettings } from "../src/lib/poker/table-settings";
 import { acceptedScore, chipsForScore } from "../src/lib/minigame/rules";
-import type { MinigameResult } from "../src/lib/types/game";
+import type { MinigameResult, SeatNotice } from "../src/lib/types/game";
 import {
   applyPlayerAction,
   beginStart,
@@ -51,6 +51,23 @@ const minigameRuns = new Map<string, { startedAt: number | null; best: number }>
 
 function clearMinigameRuns(tableId: string): void {
   for (const key of minigameRuns.keys()) if (key.startsWith(`${tableId}:`)) minigameRuns.delete(key);
+}
+
+// LOBBY-1 : les pages Lobby ouvertes reçoivent la liste des tables à chaque changement.
+const LOBBY_ROOM = "lobby";
+/** Regroupe les changements rapprochés (une main produit plusieurs états par seconde). */
+const LOBBY_UPDATE_DELAY_MS = 200;
+let lobbyTimer: NodeJS.Timeout | null = null;
+
+/** Envoie la liste des tables aux pages Lobby ouvertes (quelques Ko, au plus 5 fois par seconde). */
+function scheduleLobbyUpdate(io: Server): void {
+  if (lobbyTimer) return;
+  lobbyTimer = setTimeout(() => {
+    lobbyTimer = null;
+    void io.in(LOBBY_ROOM).fetchSockets().then((sockets) => {
+      for (const s of sockets) s.emit(SOCKET_EVENTS.TABLES_UPDATE, listTables(s.data.userId as string));
+    });
+  }, LOBBY_UPDATE_DELAY_MS);
 }
 
 const turnLimitMs = (state: ServerGameState) => TURN_TIME_OVERRIDE_MS ?? state.settings.turnSeconds * 1000;
@@ -99,6 +116,7 @@ function toClientState(state: ServerGameState, forPlayerId: string): GameState {
 
 async function broadcastTableState(io: Server, tableId: string, state: ServerGameState): Promise<void> {
   scheduleTurnTimer(io, tableId, state); // avant l'envoi : l'état contient le temps restant
+  scheduleLobbyUpdate(io);
   const room = `table:${tableId}`;
   const sockets = await io.in(room).fetchSockets();
   for (const s of sockets) {
@@ -191,6 +209,7 @@ function endTableIfOver(io: Server, tableId: string): boolean {
   if (!outcome && !closeTableIfAbandoned(tableId)) return false;
 
   clearTurnTimer(tableId);
+  scheduleLobbyUpdate(io); // la table disparaît du Lobby
   clearMinigameRuns(tableId); // gains pas encore rachetés : perdus avec la partie
   // Détacher tout de suite : une nouvelle table du même nom peut ouvrir pendant l'enregistrement.
   const room = `table:${tableId}`;
@@ -306,12 +325,13 @@ async function handleRebuy(io: Server, socket: Socket): Promise<void> {
 
 async function vacateSeat(io: Server, tableId: string, userId: string): Promise<void> {
   cancelGrace(tableId, userId);
+  const name = getTable(tableId)?.players.find((p) => p.id === userId)?.name;
   const outcome = removePlayer(tableId, userId);
   if (!outcome) return;
 
   if (endTableIfOver(io, tableId)) return;
   await publishOutcome(io, tableId, outcome);
-  io.to(`table:${tableId}`).emit(SOCKET_EVENTS.PLAYER_LEFT, { playerId: userId });
+  io.to(`table:${tableId}`).emit(SOCKET_EVENTS.PLAYER_LEFT, { playerId: userId, name } satisfies SeatNotice);
 }
 
 /** Départ volontaire : la place est libérée tout de suite, sauf si un autre onglet joue encore. */
@@ -380,6 +400,8 @@ export function registerSocketHandlers(io: Server, gameLedger: GameLedger, authe
       const room = `table:${tableId}`;
       // Réglages invalides : ceux par défaut. Ils ne servent que si la table n'existe pas encore.
       const settings = parseTableSettings(payload?.settings) ?? undefined;
+      // WS-4 : un retour après une coupure (page rafraîchie) n'est pas annoncé comme une arrivée.
+      const wasSeated = getTable(tableId)?.players.some((p) => p.id === socket.data.userId) ?? false;
       const state = joinTable(tableId, socket.data.userId as string, socket.data.userName as string, settings);
       if (typeof state === "string") {
         socket.emit(SOCKET_EVENTS.JOIN_REJECTED, { reason: state });
@@ -390,13 +412,16 @@ export function registerSocketHandlers(io: Server, gameLedger: GameLedger, authe
       if (socket.data.tableId !== tableId) void handleLeave(io, socket);
       socket.data.tableId = tableId;
       void socket.join(room);
+      void socket.leave(LOBBY_ROOM);
       cancelGrace(tableId, socket.data.userId as string);
 
       await broadcastTableState(io, tableId, state);
-      socket.to(room).emit(SOCKET_EVENTS.PLAYER_JOINED, {
-        playerId: socket.data.userId,
-        name: socket.data.userName,
-      });
+      if (!wasSeated) {
+        socket.to(room).emit(SOCKET_EVENTS.PLAYER_JOINED, {
+          playerId: socket.data.userId,
+          name: socket.data.userName,
+        } satisfies SeatNotice);
+      }
     });
 
     socket.on(SOCKET_EVENTS.START_GAME, () => {
@@ -424,8 +449,9 @@ export function registerSocketHandlers(io: Server, gameLedger: GameLedger, authe
       handleRebuy(io, socket).catch((error) => console.error("Rachat en erreur", error));
     });
 
-    // LOBBY-1 : instantané des tables ouvertes (pas de flux live, le client redemande au besoin).
+    // LOBBY-1 : liste des tables, puis mises à jour envoyées d'office tant que la page est ouverte.
     socket.on(SOCKET_EVENTS.LIST_TABLES, () => {
+      if (!socket.data.tableId) void socket.join(LOBBY_ROOM);
       socket.emit(SOCKET_EVENTS.TABLES_UPDATE, listTables(socket.data.userId as string));
     });
 

@@ -6,7 +6,7 @@ import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { signToken, verifyToken } from "../../src/lib/auth/jwt";
 import { SOCKET_EVENTS } from "../../src/lib/socket/events";
-import type { GameOutcome, GameState, HandResult, MinigameResult, TableSummary } from "../../src/lib/types/game";
+import type { GameOutcome, GameState, HandResult, MinigameResult, SeatNotice, TableSummary } from "../../src/lib/types/game";
 
 // Durées raccourcies, lues par server/config.ts au chargement.
 vi.hoisted(() => {
@@ -549,5 +549,79 @@ describe("mini-jeu et rachat (GAME-3)", () => {
     a.socket.emit(SOCKET_EVENTS.MINIGAME_REBUY);
     await until(() => a.errors.length);
     expect(a.errors[0]).toMatch(/Rachat impossible/);
+  });
+});
+
+describe("Lobby en direct et annonces à la table (LOBBY-1, WS-4)", () => {
+  /** Page Lobby ouverte : demande la liste une fois, puis garde tout ce qui arrive. */
+  async function openLobby(id: string) {
+    const client = await open(id);
+    const lists: TableSummary[][] = [];
+    client.socket.on(SOCKET_EVENTS.TABLES_UPDATE, (list: TableSummary[]) => lists.push(list));
+    client.socket.emit(SOCKET_EVENTS.LIST_TABLES);
+    await until(() => lists.length);
+    const latest = () => lists[lists.length - 1].find((t) => t.id === table);
+    return { client, lists, latest };
+  }
+
+  it("la liste se met à jour toute seule : arrivée, lancement, table fermée", async () => {
+    const lobby = await openLobby("visiteur");
+    expect(lobby.latest()).toBeUndefined();
+
+    const a = await join("a");
+    await until(() => lobby.latest()?.playerCount === 1);
+    await join("b");
+    await until(() => lobby.latest()?.playerCount === 2);
+    a.socket.emit(SOCKET_EVENTS.START_GAME);
+    await until(() => lobby.latest()?.stage === "playing");
+
+    // À deux, un départ termine la partie et ferme la table. Pause d'abord : aucun envoi déjà
+    // en attente ne doit pouvoir la faire disparaître à la place de la fermeture.
+    await sleep(400);
+    const asked = lobby.lists.length;
+    a.socket.emit(SOCKET_EVENTS.LEAVE_TABLE);
+    await until(() => lobby.lists.length > asked && !lobby.latest());
+  });
+
+  it("une salle d'attente vidée disparaît aussitôt de la liste", async () => {
+    const lobby = await openLobby("visiteur");
+    const a = await join("a");
+    await until(() => lobby.latest()?.playerCount === 1);
+    await sleep(400); // plus aucun envoi en attente : seule la fermeture peut prévenir le Lobby
+    a.socket.emit(SOCKET_EVENTS.LEAVE_TABLE);
+    await until(() => !lobby.latest(), 1000);
+  });
+
+  it("un joueur assis ne reçoit plus la liste du Lobby", async () => {
+    const lobby = await openLobby("a");
+    lobby.client.socket.emit(SOCKET_EVENTS.JOIN_TABLE, { tableId: table });
+    await until(() => lobby.client.states.length);
+    const seen = lobby.lists.length;
+    await join("b");
+    await sleep(400);
+    expect(lobby.lists.length).toBe(seen);
+  });
+
+  it("annonce les arrivées et départs avec le nom, pas un retour après une coupure", async () => {
+    const a = await join("a");
+    const joined: SeatNotice[] = [];
+    const left: SeatNotice[] = [];
+    a.socket.on(SOCKET_EVENTS.PLAYER_JOINED, (n: SeatNotice) => joined.push(n));
+    a.socket.on(SOCKET_EVENTS.PLAYER_LEFT, (n: SeatNotice) => left.push(n));
+
+    const b = await join("b");
+    await until(() => joined.length);
+    expect(joined).toEqual([{ playerId: "b", name: "b" }]);
+
+    loseConnection(b); // page rafraîchie : b revient tout de suite
+    await join("b");
+    await sleep(100);
+    expect(joined).toHaveLength(1);
+
+    const c = await join("c");
+    await until(() => joined.length === 2);
+    c.socket.emit(SOCKET_EVENTS.LEAVE_TABLE);
+    await until(() => left.length);
+    expect(left).toEqual([{ playerId: "c", name: "c" }]);
   });
 });

@@ -155,7 +155,14 @@
   to { background-position: -40% 0; opacity: 0; }
 }
 
+/* WS-4 : annonce d'arrivée ou de départ qui glisse depuis le haut. */
+.fx-notice { animation: fx-notice-in 0.25s ease-out both; }
+@keyframes fx-notice-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .fx-chip-drop, .fx-chip-shine { animation: none; }
+  .fx-chip-drop, .fx-chip-shine, .fx-notice { animation: none; }
   .fx-chip-shine { display: none; }
 }

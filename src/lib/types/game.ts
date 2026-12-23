@@ -128,6 +128,12 @@ export interface TableSummary {
   settings: TableSettings;
 }
 
+// WS-4 : un joueur arrive à la table ou la quitte
+export interface SeatNotice {
+  playerId: string;
+  name?: string;
+}
+
 // Bilan d'une partie terminée
 export interface GameOutcome {
   gameId: string;

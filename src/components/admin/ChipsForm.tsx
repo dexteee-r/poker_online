@@ -48,10 +48,10 @@ export function ChipsForm() {
       <div>
         <div className="flex items-center gap-2 mb-6">
           <Cpu className="text-blue-500" size={20} />
-          <h2 className="text-sm font-bold uppercase tracking-widest text-white">Ledger Controller</h2>
+          <h2 className="text-sm font-bold uppercase tracking-widest text-white">Jetons des joueurs</h2>
         </div>
         <p className="text-xs text-zinc-400 leading-relaxed mb-6">
-          Ajoute (Mint) ou retire (Burn) des jetons virtuels {"\u20AE"} sur le solde d&apos;un joueur. Les jetons déjà
+          Ajoute ou retire des jetons virtuels {"\u20AE"} sur le solde d&apos;un joueur. Les jetons déjà
           misés à une table ne changent pas.
         </p>
         <div className="space-y-3 mb-4">
@@ -85,14 +85,14 @@ export function ChipsForm() {
           disabled={!canSubmit}
           className={`${BUTTON} bg-blue-500/10 hover:bg-blue-500/20 border-blue-500/30 text-blue-400`}
         >
-          Mint (+)
+          Ajouter (+)
         </button>
         <button
           onClick={() => submit(-1)}
           disabled={!canSubmit}
           className={`${BUTTON} bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30 text-rose-400`}
         >
-          Burn (-)
+          Retirer (−)
         </button>
       </div>
     </GlassCard>

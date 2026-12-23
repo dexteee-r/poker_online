@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "The High Roller — Online Poker",
+  title: "The High Roller — Poker entre potes",
   description: "Texas Hold'em entre amis, sur invitation. Jetons fictifs.",
 };
 

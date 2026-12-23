@@ -15,11 +15,11 @@ export default function AdminConsolePage() {
         {/* Header */}
         <div className="mb-12 border-b border-rose-500/20 pb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-rose-500/10 border border-rose-500/30 rounded-full text-[10px] font-mono text-rose-500 uppercase tracking-widest mb-4 shadow-[0_0_15px_rgba(225,29,72,0.1)]">
-            <AlertOctagon size={12} /> Root Privilege Active
+            <AlertOctagon size={12} /> Accès administrateur
           </div>
-          <h1 className="text-4xl md:text-5xl font-black tracking-tighter uppercase text-white mb-2 drop-shadow-lg">Command Center</h1>
+          <h1 className="text-4xl md:text-5xl font-black tracking-tighter uppercase text-white mb-2 drop-shadow-lg">Administration</h1>
           <p className="text-sm font-mono text-zinc-500 uppercase tracking-widest flex items-center gap-2">
-            <Server size={14} /> Server: The Underground Suite
+            <Server size={14} /> Invitations et jetons
           </p>
         </div>
 

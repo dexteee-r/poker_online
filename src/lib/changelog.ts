@@ -12,6 +12,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.9.0",
+    date: "2026-12-23",
+    title: "Un Lobby en direct, et tout en français",
+    changes: [
+      "La liste des tables se met à jour toute seule : nouvelles tables, joueurs qui arrivent, parties lancées ou finies. Plus besoin de « Rafraîchir ».",
+      "À la table, une petite bulle annonce qui arrive et qui part.",
+      "Les derniers textes en anglais (accueil, connexion, profil, admin) sont traduits.",
+    ],
+  },
+  {
     version: "0.8.0",
     date: "2026-12-22",
     title: "Une vraie barre de navigation",
