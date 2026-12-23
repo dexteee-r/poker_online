@@ -28,19 +28,26 @@ function play(...ids: string[]) {
 }
 
 /**
- * À trois : le premier à parler fait tapis, le suivant suit, le dernier se couche.
- * Un seul des deux tapis est ruiné, la partie continue à deux.
+ * À trois : le premier à parler fait tapis, le suivant suit, le dernier se couche, jusqu'à ce
+ * qu'exactement un joueur soit ruiné (la partie continue à deux).
+ * Rarement (environ 1 fois sur 600), deux joueurs tombent dans la même main : un petit tapis forcé
+ * par la blind perd en même temps. Le test veut un seul ruiné : on recommence alors sur une table neuve.
  */
 function bustOneOfThree(): string {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     let actions = 0;
     while (current().phase !== "showdown") {
       const action = actions === 0 ? "all-in" : actions === 1 ? "call" : "fold";
       applyPlayerAction(table, toAct(), { type: action });
       actions++;
     }
-    const ruined = current().players.find((p) => p.chips === 0);
-    if (ruined) return ruined.id;
+    const ruined = current().players.filter((p) => p.chips === 0);
+    if (ruined.length === 1) return ruined[0].id;
+    if (ruined.length > 1) {
+      table = `rebuy-${counter++}`;
+      play("a", "b", "c");
+      continue;
+    }
     startNextHand(table); // pot partagé : on recommence
   }
   throw new Error("personne n'a été ruiné");
