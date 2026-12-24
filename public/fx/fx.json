@@ -32,7 +32,7 @@
     "straight": "victoires/straight.mp4",
     "flush": "victoires/flush.mp4",
     "full_house": "victoires/full_house.mp4",
-    "four_of_a_kind": null,
+    "four_of_a_kind": "victoires/four_of_a_kind.mp4",
     "straight_flush": "victoires/straight_flush.mp4",
     "royal_flush": "victoires/royal_flush.mp4",
     "tapis": null,

@@ -30,8 +30,8 @@ describe("fichier fx.json", () => {
       expect(bytes.includes("avc1"), `${name} en H.264`).toBe(true);
       expect(bytes.includes("soun"), `${name} sans piste son`).toBe(false);
     }
-    // Pas encore validées : effet par défaut.
-    expect(raw.animations.four_of_a_kind).toBeNull();
+    // Les dix combinaisons ont leur vidéo validée.
+    expect(Object.keys(animations).filter((n) => n !== "victoire" && n !== "tapis" && n !== "tour")).toHaveLength(10);
   });
 
   it("reconnaît une vidéo, une image animée, et l'encode pour l'adresse", () => {

@@ -12,6 +12,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.9.1",
+    date: "2026-12-24",
+    title: "La vidéo du carré",
+    changes: ["Gagner avec un carré lance enfin sa propre vidéo de la mascotte : les dix combinaisons ont maintenant la leur."],
+  },
+  {
     version: "0.9.0",
     date: "2026-12-23",
     title: "Un Lobby en direct, et tout en français",
